@@ -26,7 +26,7 @@ export function renderScript(): void {
         let classList = "script-word transition-opacity duration-300 ";
 
         if (obj.isHeading) {
-            classList = obj.headingLevel === 1 ? "section-heading " : "section-subheading ";
+            classList = (obj.headingLevel === 1 ? "section-heading " : "section-subheading ") + (obj.isLead ? "lead-heading " : "");
         } else if (obj.isStop) {
             classList += "stop-marker ";
         } else if (obj.isBreak) {

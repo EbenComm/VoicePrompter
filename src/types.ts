@@ -11,6 +11,7 @@ export interface ScriptWord {
     section?: number;       // index into state.sections
     isHeading?: boolean;    // heading line (shown, never spoken)
     headingLevel?: number;  // 1 = section title, 2 = sub-heading
+    isLead?: boolean;       // heading that comes before any spoken words of its answer
 }
 
 export interface ScriptSection {

@@ -399,3 +399,12 @@ input[type=range]::-moz-range-track {
 .strip-mode .vp-toast { top: auto; bottom: 8px; font-size: 13px; padding: 6px 10px; }
 /* Strip mode: normal word spacing so more words fit on each line */
 .strip-mode .script-word { margin-right: 0.26em; margin-bottom: 0.1em; }
+/* Strip mode: the answer's title is already in the bar, so hide the headings
+   above it and mark the start of each answer with a thin line instead */
+.strip-mode .lead-heading { display: none; }
+.strip-mode .section-block + .section-block { border-top: 1px solid #333; margin-top: 0.4em; padding-top: 0.3em; }
+/* Fade under the bar so a half-hidden line doesn't peek out */
+.strip-mode .answer-bar::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 14px;
+    background: linear-gradient(#000, rgba(0,0,0,0)); pointer-events: none;
+}

@@ -124,7 +124,9 @@ export function buildScript(text: string, opts: { preserveFormatting: boolean; s
             }
             if (!sections.length) startSection(title);
             if (title) {
-                words.push({ word: title, clean: '', element: null, skip: true, isStop: false, isHeading: true, headingLevel: isSplit ? 1 : 2, section: sections.length - 1 });
+                const cur = sections[sections.length - 1];
+                const isLead = !words.slice(cur.start).some(w => !w.skip);
+                words.push({ word: title, clean: '', element: null, skip: true, isStop: false, isHeading: true, headingLevel: isSplit ? 1 : 2, isLead, section: sections.length - 1 });
             }
             return;
         }
