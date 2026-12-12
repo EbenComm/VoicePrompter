@@ -14,6 +14,8 @@ export function loadInterviewSettings(): void {
         if (saved) {
             Object.assign(state.interview, saved.interview || {});
             if (saved.config) Object.assign(state.config, saved.config);
+            // v2: voice commands now start off (they could fire on the panel's own words)
+            if ((saved.v ?? 1) < 2) state.config.voiceCommandsEnabled = false;
             if (saved.language) state.languageSetting = saved.language;
         }
     } catch { /* storage unavailable */ }
@@ -25,6 +27,7 @@ export function saveInterviewSettings(): void {
             activeLinePosition, lookaheadWords, dockOpacity, voiceCommandsEnabled, highlightActiveWord,
             smoothAnimations, scrollingMode, scrollSpeed } = state.config;
         localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+            v: 2,
             interview: state.interview,
             config: { fontSize, lineHeight, margin, textColor, bgColor, textAlign, fontFamily, paragraphSpacing,
                 activeLinePosition, lookaheadWords, dockOpacity, voiceCommandsEnabled, highlightActiveWord,

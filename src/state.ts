@@ -21,7 +21,7 @@ export const state: AppState = {
         textDirection: 'ltr',
         showStopIcon: false,
         preserveFormatting: true,
-        voiceCommandsEnabled: true,
+        voiceCommandsEnabled: false,
         paragraphSpacing: 0.5,
         smoothAnimations: false,
         highlightActiveWord: true,
