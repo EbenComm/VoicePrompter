@@ -8,6 +8,24 @@ export interface ScriptWord {
     skip: boolean;
     isStop: boolean;
     isBreak?: boolean;
+    section?: number;       // index into state.sections
+    isHeading?: boolean;    // heading line (shown, never spoken)
+    headingLevel?: number;  // 1 = section title, 2 = sub-heading
+}
+
+export interface ScriptSection {
+    title: string;
+    start: number;          // first word index (inclusive)
+    end: number;            // last word index (inclusive)
+    targetSec: number;      // target length in seconds
+    speakable: number;      // count of words that are read aloud
+}
+
+export interface InterviewSettings {
+    targetMinutes: number;      // default target per answer
+    focusMode: boolean;         // show one answer at a time
+    fuzzyMatching: boolean;     // tolerant word matching
+    splitLevel: 'auto' | '1' | '2' | '3';
 }
 
 export interface AppConfig {
@@ -56,6 +74,9 @@ export interface AppState {
     googleDocUrl: string | null;
     selectedVideoDeviceId: string | null;
     selectedAudioDeviceId: string | null;
+    sections: ScriptSection[];
+    sectionTimes: number[];     // ms spent per section
+    interview: InterviewSettings;
 }
 
 export interface HistoryItem {

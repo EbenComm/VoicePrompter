@@ -1,5 +1,6 @@
 import { state } from './state';
 import { updateHighlight, scrollToCurrent, updateMicUI } from './render';
+import { onPositionChanged } from './interview';
 
 class AutoScrollManager {
     private timer: number | null = null;
@@ -155,6 +156,7 @@ class AutoScrollManager {
 
         if (advanced) {
             updateHighlight();
+            onPositionChanged();
             scrollToCurrent();
         }
     }

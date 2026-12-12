@@ -3,10 +3,12 @@ import { registerSW } from 'virtual:pwa-register';
 import { initElements, els } from './elements';
 import { state } from './state';
 import { renderScript, updateHighlight, scrollToCurrent, applySettings, renderHistoryList, restartScript } from './render';
-import { initSpeech, startListening, stopListening } from './speech';
+import { initSpeech, startListening, stopListening, isArtifactHost } from './speech';
 import { autoScrollManager } from './autoscroll';
 import { saveToHistory, getHistory, clearAllHistory } from './storage';
-import { ScriptWord, ScrollingMode } from './types';
+import { ScrollingMode } from './types';
+import { buildScript } from './script-parser';
+import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast } from './interview';
 import { enterVideoMode, exitVideoMode, toggleVideoLayout, startRecording, stopRecording, flipCamera, getMediaConstraints } from './video';
 import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
@@ -18,7 +20,7 @@ const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfor
 interface LangItem { id: string; name: string }
 
 const AUTO_LANGS: LangItem[] = [
-    { id: 'en-US', name: 'English' },
+    { id: 'en-GB', name: 'English' },
     { id: 'es-ES', name: 'Spanish' },
     { id: 'fr-FR', name: 'French' },
     { id: 'de-DE', name: 'German' },
@@ -58,7 +60,7 @@ const MANUAL_LANGS: LangItem[] = [
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 const LANG_MAP: Record<string, string> = {
-    'en': 'en-US', 'es': 'es-ES', 'fr': 'fr-FR', 'de': 'de-DE',
+    'en': 'en-GB', 'es': 'es-ES', 'fr': 'fr-FR', 'de': 'de-DE',
     'it': 'it-IT', 'pt': 'pt-PT', 'ru': 'ru-RU', 'ja': 'ja-JP',
     'zh': 'zh-CN', 'ko': 'ko-KR', 'ar': 'ar-SA', 'nl': 'nl-NL',
     'pl': 'pl-PL', 'uk': 'uk-UA', 'hi': 'hi-IN', 'tr': 'tr-TR',
@@ -207,9 +209,10 @@ function updateAutoDetectText(detectedVal: string | null) {
 }
 
 // --- PWA Update Handling ---
-registerSW({ immediate: true });
+if (!isArtifactHost()) { try { registerSW({ immediate: true }); } catch { /* no service worker */ } }
 
 // --- Initialization ---
+loadInterviewSettings();
 initElements();
 initSpeech();
 renderLanguageDropdowns();
@@ -243,7 +246,7 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
         const top = results[0];
         const confidence = top?.accuracy ?? 0;
         const detection = top?.lang ?? '';
-        let mappedLang = LANG_MAP[detection] || 'en-US';
+        let mappedLang = LANG_MAP[detection] || 'en-GB';
         state.detectedLanguage = mappedLang;
         targetLang = mappedLang;
         updateAutoDetectText(mappedLang);
@@ -261,59 +264,14 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
     }
 
 
-    // Instant Update Logic:
-    // If preserveFormatting is ON, we want to treat newlines as actual breaks.
-    // We'll use ||BR|| for this.
-    let processedText = scriptText;
-    if (state.config.preserveFormatting) {
-        processedText = processedText.replace(/\n/g, ' ||BR|| ');
-    } else {
-        processedText = processedText.replace(/\n+/g, ' ||LB|| ');
-    }
-
-    const rawWords = processedText.split(/\s+/);
-
-    let inBracket = false;
-    state.scriptWords = rawWords.map(word => {
-        // Check special stop sign token
-        if (word === '||LB||') {
-            return {
-                word: '🛑',
-                clean: '',
-                element: null,
-                skip: true,
-                isStop: true
-            } as ScriptWord;
-        }
-
-        // Check special break token
-        if (word === '||BR||') {
-            return {
-                word: '',
-                clean: '',
-                element: null,
-                skip: true,
-                isBreak: true, // Flag to mark as line break
-                isStop: false
-            } as ScriptWord;
-        }
-
-        // Check bracket state
-        if (word.includes('[')) inBracket = true;
-        const shouldSkip = inBracket || /[\u{1F300}-\u{1F9FF}]/u.test(word); // Skip brackets and emojis
-        if (word.includes(']')) inBracket = false;
-
-        // Clean word for matching
-        const cleanWord = word.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
-
-        return {
-            word: word,
-            clean: cleanWord,
-            element: null,
-            skip: shouldSkip,
-            isStop: false
-        } as ScriptWord;
+    // Interview edition: Markdown-aware parsing, split into answers at headings
+    const built = buildScript(scriptText, {
+        preserveFormatting: state.config.preserveFormatting,
+        splitSetting: state.interview.splitLevel,
+        defaultTargetSec: state.interview.targetMinutes * 60
     });
+    state.scriptWords = built.words;
+    state.sections = built.sections;
 
     renderScript();
     applySettings(); // Ensure settings are applied after render
@@ -385,11 +343,18 @@ if (window.visualViewport) {
 }
 window.addEventListener('orientationchange', () => setTimeout(keepScrollZeroWhileLocked, 60));
 
+let clearArmed = false;
 function clearHistory(): void {
-    if (confirm('Clear all recent scripts?')) {
-        clearAllHistory();
-        renderHistoryList(getHistory(), loadScript);
+    if (!clearArmed) {
+        clearArmed = true;
+        els.clearHistoryBtn.textContent = 'Click again to clear';
+        setTimeout(() => { clearArmed = false; els.clearHistoryBtn.textContent = 'Clear History'; }, 3000);
+        return;
     }
+    clearArmed = false;
+    els.clearHistoryBtn.textContent = 'Clear History';
+    clearAllHistory();
+    renderHistoryList(getHistory(), loadScript);
 }
 
 // --- Event Listeners ---
@@ -402,6 +367,7 @@ els.loadScriptBtn.addEventListener('click', () => {
 
 // Clear Script Button
 els.clearScriptBtn.addEventListener('click', () => {
+    setTimeout(updateSetupSummary, 0);
     (window as any).umami?.track('clear-script');
     els.inputScript.value = '';
     els.inputScript.focus();
@@ -587,7 +553,7 @@ els.micButton.addEventListener('click', async () => {
             isAutoScrollStarting = false;
             if (!started) {
                 if (state.config.scrollingMode === 'sound') {
-                    alert('Sound Scrolling needs microphone access. Please allow microphone permission and try again.');
+                    showToast('Sound Scrolling needs microphone access. Please allow microphone permission and try again.');
                 }
                 return;
             }
@@ -865,7 +831,7 @@ function handleLanguageChange(lang: string) {
             const top = results[0];
             const confidence = top?.accuracy ?? 0;
             const detection = top?.lang ?? '';
-            const mappedLang = LANG_MAP[detection] || 'en-US';
+            const mappedLang = LANG_MAP[detection] || 'en-GB';
             state.detectedLanguage = mappedLang;
             state.selectedLanguage = mappedLang;
             updateAutoDetectText(mappedLang);
@@ -873,7 +839,7 @@ function handleLanguageChange(lang: string) {
                 showLangDetectionWarning();
             }
         } else {
-            state.selectedLanguage = 'en-US'; // fallback empty script
+            state.selectedLanguage = 'en-GB'; // fallback empty script
             updateAutoDetectText(null);
         }
     } else {
@@ -1256,9 +1222,41 @@ els.soundSensitivityInput.addEventListener('input', (e) => {
     els.soundSensitivityVal.textContent = `${Math.round(state.config.soundSensitivity * 100)}%`;
 });
 
+function applyArtifactMode(): void {
+    // On the private Claude page the frame blocks camera, clipboard reads,
+    // outside fetches and service workers, so hide the controls that need them.
+    if (!isArtifactHost()) return;
+    document.body.classList.add('artifact-host');
+    const soundOpt = els.scrollingModeSelect.querySelector('option[value="sound"]');
+    soundOpt?.remove();
+    if (state.config.scrollingMode === 'sound') state.config.scrollingMode = 'voice';
+}
+
+function applySavedConfig(): void {
+    els.scriptContent.style.fontSize = `${state.config.fontSize}px`;
+    els.scriptContent.style.paddingLeft = `${state.config.margin}%`;
+    els.scriptContent.style.paddingRight = `${state.config.margin}%`;
+    els.textColorInput.value = state.config.textColor;
+    els.bgColorInput.value = state.config.bgColor;
+    els.voiceCommandToggle.checked = state.config.voiceCommandsEnabled;
+    if (state.languageSetting !== 'auto') {
+        state.selectedLanguage = state.languageSetting;
+        if (state.recognition) state.recognition.lang = state.languageSetting;
+    }
+}
+
 function boot(): void {
+    applyArtifactMode();
     updateScrollingUI();
     initializeUI();
+    applySavedConfig();
+    initInterview(saveInterviewSettings);
+    // Save display settings whenever something in the settings panel changes
+    const saveSoon = () => setTimeout(saveInterviewSettings, 0);
+    els.settingsPanel.addEventListener('change', saveSoon);
+    els.settingsPanel.addEventListener('input', saveSoon);
+    els.settingsPanel.addEventListener('click', saveSoon);
+    updateSetupSummary();
     pinDockToVisualViewport();
 
     // Fallback for async localStorage injection (e.g. WKWebView)
@@ -1295,7 +1293,7 @@ window.addEventListener('pageshow', () => {
 // Idempotent: called from both module-eval and DOMContentLoaded so the dock is
 // pinned regardless of which fires first (with async module loading either can
 // win). A guard flag ensures listeners/observers are only wired once.
-let dockPinned = false;
+var dockPinned = false; // var: boot() can run before this line is reached
 function pinDockToVisualViewport(): void {
     const dock = document.getElementById('mainControlsDock');
     const vv = window.visualViewport;

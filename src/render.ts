@@ -1,9 +1,22 @@
 import { els } from './elements';
 import { state } from './state';
 import { HistoryItem } from './types';
+import { onPositionChanged, onScriptLoaded, applyFocusMode } from './interview';
 
 export function renderScript(): void {
     els.scriptContent.innerHTML = '';
+    // One block per answer so "one answer at a time" can hide the others
+    const blocks: HTMLElement[] = [];
+    const blockFor = (si: number) => {
+        if (!blocks[si]) {
+            const b = document.createElement('div');
+            b.className = 'section-block';
+            b.dataset.section = String(si);
+            els.scriptContent.appendChild(b);
+            blocks[si] = b;
+        }
+        return blocks[si];
+    };
     state.scriptWords.forEach((obj, index) => {
         const span = document.createElement('span');
         span.textContent = obj.word;
@@ -12,7 +25,9 @@ export function renderScript(): void {
         // Apply Classes
         let classList = "script-word transition-opacity duration-300 ";
 
-        if (obj.isStop) {
+        if (obj.isHeading) {
+            classList = obj.headingLevel === 1 ? "section-heading " : "section-subheading ";
+        } else if (obj.isStop) {
             classList += "stop-marker ";
         } else if (obj.isBreak) {
             classList += "line-break ";
@@ -31,12 +46,21 @@ export function renderScript(): void {
                 state.currentIndex = index;
                 updateHighlight();
                 scrollToCurrent();
+                onPositionChanged();
             }
         };
 
-        els.scriptContent.appendChild(span);
+        blockFor(obj.section ?? 0).appendChild(span);
         obj.element = span;
     });
+
+    // "Next answer" prompt shown at the end of an answer in focus mode
+    const endNote = document.createElement('div');
+    endNote.id = 'focusEndNote';
+    endNote.className = 'focus-end-note hidden';
+    endNote.innerHTML = 'End of this answer. Say <b>“next question”</b>, press <b>→</b> or <button id="focusNextBtnInline" type="button">go to the next answer</button>';
+    els.scriptContent.appendChild(endNote);
+    endNote.querySelector('button')!.addEventListener('click', () => document.getElementById('focusNextBtn')?.click());
 
     // Apply current visibility setting
     if (state.config.showStopIcon) {
@@ -58,6 +82,8 @@ export function renderScript(): void {
     state.currentIndex = 0;
     advancePastSkipped();
     updateHighlight();
+    onScriptLoaded();
+    applyFocusMode();
     
     setTimeout(() => {
         scrollToCurrent();
@@ -93,7 +119,7 @@ export function updateHighlight(): void {
 export function scrollToCurrent(): void {
     if (state.currentIndex < state.scriptWords.length) {
         const currentWordObj = state.scriptWords[state.currentIndex];
-        if (currentWordObj && currentWordObj.element) {
+        if (currentWordObj && currentWordObj.element && currentWordObj.element.offsetParent !== null) {
             const containerHeight = els.scrollContainer.clientHeight;
             // Position based on user setting (percentage from top)
             const positionRatio = state.config.activeLinePosition / 100;
@@ -146,6 +172,7 @@ export function restartScript(): void {
     advancePastSkipped();
     updateHighlight();
     scrollToCurrent();
+    onPositionChanged();
 }
 
 export function navigateParagraphs(direction: 'back' | 'forward', paragraphCount: number): void {
@@ -215,6 +242,7 @@ export function navigateParagraphs(direction: 'back' | 'forward', paragraphCount
     advancePastSkipped();
     updateHighlight();
     scrollToCurrent();
+    onPositionChanged();
 }
 
 export function applySettings(): void {

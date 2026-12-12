@@ -8,7 +8,7 @@ export const state: AppState = {
     isMirrored: false,
     isMirroredH: false,
     isScreenRotated: false,
-    selectedLanguage: 'en-US', // Target language for SpeechRecognition
+    selectedLanguage: 'en-GB', // Target language for SpeechRecognition
     languageSetting: 'auto', // User's dropdown preference
     detectedLanguage: null,
     config: {
@@ -21,12 +21,12 @@ export const state: AppState = {
         textDirection: 'ltr',
         showStopIcon: false,
         preserveFormatting: true,
-        voiceCommandsEnabled: false,
+        voiceCommandsEnabled: true,
         paragraphSpacing: 0.5,
         smoothAnimations: false,
         highlightActiveWord: true,
         activeLinePosition: 35, // Default to 35% from top
-        lookaheadWords: 5, // Default lookahead
+        lookaheadWords: 6, // Default lookahead
         dockOpacity: 50, // Default dock opacity (50%)
         fontFamily: 'mono', // Default font
         scrollingMode: 'voice',
@@ -43,5 +43,13 @@ export const state: AppState = {
     recordedChunks: [],
     googleDocUrl: null,
     selectedVideoDeviceId: null,
-    selectedAudioDeviceId: null
+    selectedAudioDeviceId: null,
+    sections: [],
+    sectionTimes: [],
+    interview: {
+        targetMinutes: 3,
+        focusMode: false,
+        fuzzyMatching: true,
+        splitLevel: 'auto'
+    }
 };

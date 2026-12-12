@@ -274,3 +274,101 @@ input[type=range]::-moz-range-track {
         border-left: 2px solid rgba(255, 255, 255, 0.1);
     }
 }
+/* ── Interview edition ─────────────────────────────────────────────── */
+.edition-tag {
+    font-size: 0.45em;
+    vertical-align: middle;
+    color: #FFD54F;
+    -webkit-text-fill-color: #FFD54F;
+    border: 1px solid rgba(255, 187, 0, 0.45);
+    border-radius: 999px;
+    padding: 0.15em 0.6em;
+    margin-left: 0.35em;
+    font-weight: 600;
+}
+.setup-hint { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-family: 'DM Sans', sans-serif; }
+.script-summary { color: #FFD54F; font-size: 14px; font-weight: 600; min-height: 1.2em; }
+.hint-text { color: #8a8a8a; font-size: 13px; line-height: 1.45; }
+.hint-text b { color: #c9c9c9; font-weight: 600; }
+.drop-target { outline: 2px dashed #FFBB00 !important; outline-offset: 2px; }
+.vp-credit { margin: 32px auto 16px; max-width: 640px; text-align: center; color: #6b6b6b; font-size: 12px; font-family: 'DM Sans', sans-serif; line-height: 1.5; }
+.vp-credit a { color: #a3a3a3; text-decoration: underline; }
+
+.vp-toast {
+    position: fixed; left: 50%; top: 16px; transform: translateX(-50%);
+    z-index: 100000; max-width: min(92vw, 520px);
+    background: #1f1f1f; color: #f5f5f5; border: 1px solid #3a3a3a; border-left: 4px solid #FFBB00;
+    border-radius: 10px; padding: 10px 14px; font: 14px/1.4 'DM Sans', sans-serif;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5);
+}
+
+/* Answer bar */
+.answer-bar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 9000;
+    padding: 10px 16px 6px;
+    background: rgba(0,0,0,.96);
+    box-shadow: 0 14px 18px -6px rgba(0,0,0,.95);
+    font-family: 'DM Sans', sans-serif; color: #e5e5e5;
+}
+.answer-bar-row { display: flex; align-items: center; gap: 8px; max-width: 1024px; margin: 0 auto; }
+.answer-nav button {
+    width: 40px; height: 40px; border-radius: 999px; background: rgba(64,64,64,.8); color: #fff;
+    font-size: 24px; line-height: 1; display: grid; place-items: center;
+}
+.answer-nav button:hover:not(:disabled) { background: #525252; }
+.answer-nav button:disabled { opacity: .3; cursor: default; }
+.answer-title {
+    flex: 1; min-width: 0; text-align: left; font-size: 16px; font-weight: 600; color: #fafafa;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 4px; border-radius: 6px;
+}
+.answer-title:hover { background: rgba(255,255,255,.06); }
+.answer-timer {
+    font-family: ui-monospace, Menlo, monospace; font-size: 18px; font-weight: 700; padding: 6px 12px;
+    border-radius: 8px; background: rgba(38,38,38,.9); color: #d4d4d4; flex: none;
+}
+.answer-timer[data-level="near"] { background: #FFBB00; color: #111; }
+.answer-timer[data-level="over"] { background: #dc2626; color: #fff; }
+.pace-track { position: relative; height: 4px; background: rgba(255,255,255,.12); border-radius: 4px; margin: 8px auto 0; max-width: 1024px; }
+.pace-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: #FFBB00; border-radius: 4px; transition: width .3s; }
+.pace-mark { position: absolute; top: -4px; width: 2px; height: 12px; background: #fff; left: 0; transform: translateX(-1px); }
+.pace-row { display: flex; justify-content: space-between; max-width: 1024px; margin: 3px auto 0; font-size: 12px; color: #a3a3a3; min-height: 1.3em; }
+
+/* Answer list */
+.answer-list-panel {
+    position: fixed; inset: 70px 16px auto 16px; margin: 0 auto; max-width: 560px; max-height: 75vh; overflow-y: auto;
+    z-index: 10000; background: rgba(23,23,23,.97); border: 1px solid #333; border-radius: 14px; padding: 14px;
+    font-family: 'DM Sans', sans-serif; box-shadow: 0 20px 50px rgba(0,0,0,.6);
+}
+.answer-list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.answer-list-head h2 { font-size: 16px; font-weight: 700; color: #fff; }
+.answer-list-head button { color: #d4d4d4; font-size: 13px; padding: 6px 10px; border-radius: 6px; background: #262626; margin-left: 6px; }
+.answer-list-head button:hover { background: #333; }
+.answer-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px; border-radius: 8px; color: #e5e5e5; }
+.answer-row:hover { background: #262626; }
+.answer-row.is-current { background: rgba(255,187,0,.12); outline: 1px solid rgba(255,187,0,.5); }
+.answer-num { flex: none; width: 26px; height: 26px; border-radius: 999px; background: #333; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.answer-name { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.answer-time { flex: none; font: 13px ui-monospace, Menlo, monospace; color: #a3a3a3; }
+.answer-time[data-level="ok"] { color: #4ade80; }
+.answer-time[data-level="near"] { color: #FFBB00; }
+.answer-time[data-level="over"] { color: #f87171; }
+.answer-list-tip { margin-top: 10px; font-size: 12px; color: #8a8a8a; line-height: 1.5; }
+
+/* Headings inside the script */
+.section-heading, .section-subheading { display: block; width: 100%; cursor: default; font-family: 'DM Sans', sans-serif; }
+.section-heading { font-size: 0.62em; font-weight: 700; color: #FFBB00; margin: 1.1em 0 0.45em; line-height: 1.2; }
+.section-subheading { font-size: 0.5em; font-weight: 700; color: #a3a3a3; margin: 0.7em 0 0.25em; text-transform: none; }
+.section-block:first-child .section-heading { margin-top: 0; }
+.focus-end-note { font-family: 'DM Sans', sans-serif; font-size: 18px; color: #a3a3a3; margin-top: 2em; padding: 14px; border: 1px dashed #444; border-radius: 10px; }
+.focus-end-note button { color: #FFBB00; text-decoration: underline; }
+
+.vp-check { width: 20px; height: 20px; accent-color: #FFBB00; }
+
+/* Private Claude page: the frame blocks these, so hide them */
+.artifact-host #googleDocWrap,
+.artifact-host #pasteScriptBtn,
+.artifact-host #videoModeBtn,
+.artifact-host #devicesSelectionContainer,
+.artifact-host #settings-native-app-banner,
+.artifact-host #refreshGoogleDocContainer { display: none !important; }
+.artifact-host div:has(> #settings-native-app-banner) { display: none !important; }

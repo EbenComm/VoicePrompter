@@ -1,0 +1,310 @@
+// Interview edition: answer-by-answer navigation, per-answer timer with a
+// target length and pace marker, notes-file loading and saved settings.
+import { state } from './state';
+import { updateHighlight, scrollToCurrent, advancePastSkipped } from './render';
+import { describeScript } from './script-parser';
+
+const SETTINGS_KEY = 'vp_interview_settings';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ── Saved settings ────────────────────────────────────────────────────────
+export function loadInterviewSettings(): void {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+        if (saved) {
+            Object.assign(state.interview, saved.interview || {});
+            if (saved.config) Object.assign(state.config, saved.config);
+            if (saved.language) state.languageSetting = saved.language;
+        }
+    } catch { /* storage unavailable */ }
+}
+
+export function saveInterviewSettings(): void {
+    try {
+        const { fontSize, lineHeight, margin, textColor, bgColor, textAlign, fontFamily, paragraphSpacing,
+            activeLinePosition, lookaheadWords, dockOpacity, voiceCommandsEnabled, highlightActiveWord,
+            smoothAnimations, scrollingMode, scrollSpeed } = state.config;
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+            interview: state.interview,
+            config: { fontSize, lineHeight, margin, textColor, bgColor, textAlign, fontFamily, paragraphSpacing,
+                activeLinePosition, lookaheadWords, dockOpacity, voiceCommandsEnabled, highlightActiveWord,
+                smoothAnimations, scrollingMode, scrollSpeed },
+            language: state.languageSetting
+        }));
+    } catch { /* storage unavailable */ }
+}
+
+// ── Toast ────────────────────────────────────────────────────────────────
+let toastTimer: number | null = null;
+export function showToast(msg: string, ms = 5000): void {
+    const t = $('vpToast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+// ── Sections ─────────────────────────────────────────────────────────────
+export function currentSection(): number {
+    const w = state.scriptWords[Math.min(state.currentIndex, state.scriptWords.length - 1)];
+    return w?.section ?? 0;
+}
+
+function lastSpeakable(si: number): number {
+    const s = state.sections[si];
+    for (let i = s.end; i >= s.start; i--) if (!state.scriptWords[i].skip) return i;
+    return s.start;
+}
+
+function sectionFinished(si: number): boolean {
+    return state.sections[si] && state.currentIndex > lastSpeakable(si);
+}
+
+let shownSection = -1;
+
+/** Called after every move through the script. */
+export function onPositionChanged(): void {
+    const si = currentSection();
+    if (si !== shownSection) {
+        shownSection = si;
+        applyFocusMode();
+        renderBar();
+        if (state.interview.focusMode) setTimeout(scrollToCurrent, 30);
+    }
+    renderTimer();
+}
+
+/** delta: +1 next answer, -1 previous answer, 0 restart this answer */
+export function goToSection(delta: number, absolute?: number): void {
+    if (!state.sections.length) return;
+    const cur = currentSection();
+    let target = absolute ?? cur + delta;
+    // "previous" from part-way through an answer goes to its start first
+    if (absolute === undefined && delta < 0 && state.currentIndex > state.sections[cur].start + 3 && !sectionFinished(cur)) target = cur;
+    target = Math.max(0, Math.min(state.sections.length - 1, target));
+    state.currentIndex = state.sections[target].start;
+    advancePastSkipped();
+    shownSection = -1;
+    onPositionChanged();
+    updateHighlight();
+    scrollToCurrent();
+}
+
+export function applyFocusMode(): void {
+    const si = currentSection();
+    document.querySelectorAll<HTMLElement>('.section-block').forEach(el => {
+        const i = Number(el.dataset.section);
+        el.classList.toggle('hidden', state.interview.focusMode && i !== si);
+    });
+    const endNote = $('focusEndNote');
+    if (endNote) endNote.classList.toggle('hidden', !state.interview.focusMode || si >= state.sections.length - 1);
+}
+
+// ── Answer bar ───────────────────────────────────────────────────────────
+const fmt = (sec: number) => {
+    const s = Math.max(0, Math.round(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function renderBar(): void {
+    const bar = $('answerBar');
+    if (!bar) return;
+    const n = state.sections.length;
+    const multi = n > 1;
+    $('answerNav').classList.toggle('hidden', !multi);
+    if (!n) return;
+    const si = currentSection();
+    const s = state.sections[si];
+    $('answerTitle').textContent = multi ? `${si + 1}/${n}  ${s.title || 'Untitled'}` : (s.title || 'Your script');
+    ($('answerPrev') as HTMLButtonElement).disabled = si === 0;
+    ($('answerNext') as HTMLButtonElement).disabled = si === n - 1;
+}
+
+function renderTimer(): void {
+    if (!state.sections.length) return;
+    const si = currentSection();
+    const s = state.sections[si];
+    const used = (state.sectionTimes[si] || 0) / 1000;
+    const target = s.targetSec;
+    const timer = $('answerTimer');
+    timer.textContent = `${fmt(used)} / ${fmt(target)}`;
+    const ratio = target ? used / target : 0;
+    timer.dataset.level = ratio >= 1 ? 'over' : ratio >= 0.8 ? 'near' : 'ok';
+
+    // Pace: how far through the words vs how far through the time
+    let read = 0;
+    for (let i = s.start; i <= s.end && i < state.currentIndex; i++) if (!state.scriptWords[i].skip) read++;
+    const done = s.speakable ? read / s.speakable : 0;
+    ($('paceFill') as HTMLElement).style.width = `${Math.min(100, done * 100)}%`;
+    ($('paceMark') as HTMLElement).style.left = `${Math.min(100, ratio * 100)}%`;
+    const pace = $('paceLabel');
+    if (used < 8 || !s.speakable) pace.textContent = '';
+    else if (sectionFinished(si)) pace.textContent = ratio > 1 ? `Done, ${fmt(used - target)} over` : `Done, ${fmt(target - used)} to spare`;
+    else if (done - ratio > 0.12) pace.textContent = 'Ahead of time: you can slow down';
+    else if (ratio - done > 0.12) pace.textContent = 'Behind time: pick up the pace';
+    else pace.textContent = 'On pace';
+    total();
+}
+
+function total(): void {
+    const all = state.sectionTimes.reduce((a, b) => a + (b || 0), 0) / 1000;
+    const tgt = state.sections.reduce((a, s) => a + (s.speakable ? s.targetSec : 0), 0);
+    const el = $('answerTotal');
+    if (el) el.textContent = state.sections.length > 1 ? `Total ${fmt(all)} / ${fmt(tgt)}` : '';
+}
+
+let lastTick = 0;
+function tick(now: number) {
+    if (lastTick && state.isListening && state.sections.length) {
+        const si = currentSection();
+        if (!sectionFinished(si)) {
+            state.sectionTimes[si] = (state.sectionTimes[si] || 0) + Math.min(1000, now - lastTick);
+        }
+        renderTimer();
+    }
+    lastTick = now;
+    requestAnimationFrame(tick);
+}
+
+export function resetTimers(): void {
+    state.sectionTimes = state.sections.map(() => 0);
+    renderTimer();
+    renderList();
+}
+
+// ── Answer list ──────────────────────────────────────────────────────────
+function renderList(): void {
+    const list = $('answerList');
+    if (!list) return;
+    const si = currentSection();
+    list.innerHTML = '';
+    state.sections.forEach((s, i) => {
+        if (!s.speakable && !s.title) return;
+        const used = (state.sectionTimes[i] || 0) / 1000;
+        const b = document.createElement('button');
+        b.className = 'answer-row' + (i === si ? ' is-current' : '');
+        const level = !used ? '' : used > s.targetSec ? 'over' : used > s.targetSec * 0.8 ? 'near' : 'ok';
+        const num = document.createElement('span'); num.className = 'answer-num'; num.textContent = String(i + 1);
+        const title = document.createElement('span'); title.className = 'answer-name'; title.textContent = s.title || 'Untitled';
+        const time = document.createElement('span'); time.className = 'answer-time'; time.dataset.level = level;
+        time.textContent = used ? `${fmt(used)} / ${fmt(s.targetSec)}` : fmt(s.targetSec);
+        b.append(num, title, time);
+        b.onclick = () => { goToSection(0, i); closeList(); };
+        list.appendChild(b);
+    });
+}
+function openList() { renderList(); $('answerListPanel').classList.remove('hidden'); }
+function closeList() { $('answerListPanel').classList.add('hidden'); }
+
+// ── Called by loadScript after rendering ─────────────────────────────────
+export function onScriptLoaded(): void {
+    state.sectionTimes = state.sections.map(() => 0);
+    shownSection = -1;
+    onPositionChanged();
+}
+
+// ── Setup screen helpers ─────────────────────────────────────────────────
+export function updateSetupSummary(): void {
+    const el = $('scriptSummary');
+    const ta = $('inputScript') as HTMLTextAreaElement;
+    if (!el || !ta) return;
+    el.textContent = describeScript(ta.value, state.interview.splitLevel, state.interview.targetMinutes * 60);
+}
+
+async function readFileInto(file: File) {
+    const ta = $('inputScript') as HTMLTextAreaElement;
+    if (/\.(docx?|pdf|pages|odt|rtf)$/i.test(file.name)) {
+        showToast('That file type can’t be read here. Save it as .md or .txt, or copy and paste the text in.');
+        return;
+    }
+    try {
+        ta.value = await file.text();
+        updateSetupSummary();
+        showToast(`Opened ${file.name}`, 2500);
+    } catch {
+        showToast('Couldn’t read that file.');
+    }
+}
+
+// ── Wiring ───────────────────────────────────────────────────────────────
+export function initInterview(onSettingsChanged: () => void): void {
+    // Bar + list
+    $('answerPrev').onclick = () => goToSection(-1);
+    $('answerNext').onclick = () => goToSection(+1);
+    $('answerTitle').onclick = () => (state.sections.length > 1 ? openList() : undefined);
+    $('answerListClose').onclick = closeList;
+    $('answerResetTimers').onclick = () => { resetTimers(); showToast('Timers reset', 1500); };
+    $('answerTimer').onclick = () => {
+        const si = currentSection();
+        state.sectionTimes[si] = 0;
+        renderTimer();
+        showToast('Timer for this answer reset', 1500);
+    };
+    $('focusNextBtn').onclick = () => goToSection(+1);
+
+    // File open + drop
+    const fileInput = $('notesFileInput') as HTMLInputElement;
+    $('openNotesBtn').onclick = () => fileInput.click();
+    fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) readFileInto(f); fileInput.value = ''; };
+    const ta = $('inputScript') as HTMLTextAreaElement;
+    ta.addEventListener('dragover', e => { e.preventDefault(); ta.classList.add('drop-target'); });
+    ta.addEventListener('dragleave', () => ta.classList.remove('drop-target'));
+    ta.addEventListener('drop', e => {
+        e.preventDefault();
+        ta.classList.remove('drop-target');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) readFileInto(f);
+    });
+    ta.addEventListener('input', updateSetupSummary);
+
+    // Settings
+    const target = $('targetMinutesInput') as HTMLInputElement;
+    const targetVal = $('targetMinutesVal');
+    const focus = $('focusModeToggle') as HTMLInputElement;
+    const fuzzy = $('fuzzyMatchingToggle') as HTMLInputElement;
+    const split = $('splitLevelSelect') as HTMLSelectElement;
+    target.value = String(state.interview.targetMinutes);
+    targetVal.textContent = fmt(state.interview.targetMinutes * 60);
+    focus.checked = state.interview.focusMode;
+    fuzzy.checked = state.interview.fuzzyMatching;
+    split.value = state.interview.splitLevel;
+
+    target.addEventListener('input', () => {
+        const old = state.interview.targetMinutes * 60;
+        state.interview.targetMinutes = parseFloat(target.value);
+        targetVal.textContent = fmt(state.interview.targetMinutes * 60);
+        // Update answers still on the default target (not ones set in their heading)
+        state.sections.forEach(s => { if (s.targetSec === old) s.targetSec = state.interview.targetMinutes * 60; });
+        renderTimer();
+        updateSetupSummary();
+        onSettingsChanged();
+    });
+    focus.addEventListener('change', () => {
+        state.interview.focusMode = focus.checked;
+        applyFocusMode();
+        scrollToCurrent();
+        onSettingsChanged();
+    });
+    fuzzy.addEventListener('change', () => { state.interview.fuzzyMatching = fuzzy.checked; onSettingsChanged(); });
+    split.addEventListener('change', () => {
+        state.interview.splitLevel = split.value as any;
+        updateSetupSummary();
+        onSettingsChanged();
+        showToast('Applies the next time you start the prompter', 2500);
+    });
+
+    // Keyboard: space = mic, ←/→ or PageUp/PageDown = answers
+    document.addEventListener('keydown', e => {
+        const prompterOpen = !$('prompterContainer').classList.contains('hidden');
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (!prompterOpen || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if ((e.key === ' ' || e.code === 'Space') && tag !== 'BUTTON') { e.preventDefault(); $('micButton').click(); }
+        else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goToSection(+1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToSection(-1); }
+        else if (e.key === 'Escape') closeList();
+    });
+
+    updateSetupSummary();
+    requestAnimationFrame(tick);
+}
