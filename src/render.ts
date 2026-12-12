@@ -127,7 +127,7 @@ export function scrollToCurrent(): void {
             // Strip mode: keep the current line right under the answer bar (nearest the webcam)
             if (document.body.classList.contains('strip-mode')) {
                 const bar = document.getElementById('answerBar');
-                targetPosition = currentWordObj.element.offsetTop - ((bar?.offsetHeight ?? 40) + 6);
+                targetPosition = currentWordObj.element.offsetTop - ((bar?.offsetHeight ?? 40) + 16); // clear of the fade under the bar
             }
 
             if (state.config.smoothAnimations) {
