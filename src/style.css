@@ -404,7 +404,9 @@ input[type=range]::-moz-range-track {
 .strip-mode .lead-heading { display: none; }
 .strip-mode .section-block + .section-block { border-top: 1px solid #333; margin-top: 0.4em; padding-top: 0.3em; }
 /* Fade under the bar so a half-hidden line doesn't peek out */
-.strip-mode .answer-bar::after {
-    content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px;
-    background: linear-gradient(#000, rgba(0,0,0,0)); pointer-events: none;
+/* Fade under the bar (all sizes) so a half-hidden line above never peeks out */
+.answer-bar::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 22px;
+    background: linear-gradient(#000 55%, rgba(0,0,0,0)); pointer-events: none;
 }
+.strip-mode .answer-bar::after { height: 16px; background: linear-gradient(#000 85%, rgba(0,0,0,0)); }
