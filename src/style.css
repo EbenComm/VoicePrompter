@@ -397,3 +397,5 @@ input[type=range]::-moz-range-track {
 .strip-mode .answer-list-panel { inset: 40px 8px auto 8px; max-height: calc(100vh - 50px); }
 .strip-mode #settingsPanel { top: 36px !important; max-height: calc(100vh - 44px) !important; }
 .strip-mode .vp-toast { top: auto; bottom: 8px; font-size: 13px; padding: 6px 10px; }
+/* Strip mode: normal word spacing so more words fit on each line */
+.strip-mode .script-word { margin-right: 0.26em; margin-bottom: 0.1em; }
