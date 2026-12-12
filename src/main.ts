@@ -13,6 +13,9 @@ import { enterVideoMode, exitVideoMode, toggleVideoLayout, startRecording, stopR
 import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
 import { enumerateAndPopulateDevices } from './devices';
+
+// Example script shown to first-time users (interview edition)
+const DEMO_TEXT = "# Example interview answers\n\n## About this app (1 min)\nVoicePrompter is a teleprompter that follows your voice.\nAs you speak, the highlighted word moves with you, and the text scrolls on its own.\nThis interview edition adds a few things to the original app.\nEach heading becomes its own answer, with a timer and a target time.\nA pace bar shows whether you are ahead of or behind time.\nYou can open a notes file, and the app keeps your headings as answers.\nTracking copes with accents, near-miss words and skipped lines.\nIn a short, wide window, strip mode keeps your current line right under the webcam.\n[Based on VoicePrompter by Konstantin Suvorov, open source under GPL-3.0]\n\n## Q1 Tell me about a time you improved a process (2 min)\nIn my last role, our weekly report took the team a full day to build by hand.\nFirst, I mapped each step and found where the time was going.\nThen I automated the data pull and built one shared template.\n[Pause, then give the result]\nAs a result, the report now takes under an hour, and the team uses that time for analysis.\n\n### Lesson\nI learned to fix the process before adding more effort.\n\n## Q2 Why do you want this role (1 min)\nI enjoy turning messy information into clear decisions.\nThis role lets me do that every day, with a team that values it.\n\n## How to use this\nEach heading starting with ## is a new answer, with its own timer.\nAdd a time like (2 min) or [2:30] to a heading to set its target.\nText in square brackets is shown but not tracked.\nClick the mic, read out loud, and the text follows your voice.\nYour speech is turned into text by your browser's speech service, which may send it online.\nYour scripts are saved only in this browser.";
 import { detectVisitorPlatform, getNativePromo } from './platform-promo';
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1019,7 +1022,7 @@ function initializeUI(): void {
     // Seed demo script for first-time users
     const history = getHistory();
     if (history.length === 0) {
-        const demoText = `Welcome to VoicePrompter - a completely free teleprompter that works right in the browser.\nThis text is scrolling automatically as you speak following your voice.\nSee the highlighted word? That's where you are in the script right now.\nIf you want to jump to a different part, just tap any word and it syncs instantly.\nYou can also use voice commands like go back, go next, go start, or go finish.\nThe app can also record video with the script overlaid, so you don't need any extra software.\nIn the settings you can adjust font size, margins, line and paragraph spacing, pick a color theme and more - I encourage you to explore the settings on your own and find the best ones for you.\nThe app supports 34 languages and detects them automatically.\nOne more thing - text in square brackets gets skipped automatically [like this]. Useful for notes or reminders to yourself.\nEverything runs on your device. Nothing is sent to any server. You can even save it to your home screen and use it completely offline.\n\nNow go make something great ;)`;
+        const demoText = DEMO_TEXT;
 
         // Save to localStorage with 'demo' tag
         const demoItem = {
@@ -1037,6 +1040,13 @@ function initializeUI(): void {
         // Re-render history with the demo item
         renderHistoryList(getHistory(), loadScript);
     } else {
+        // Swap the original app's example for the interview-edition one
+        const oldDemo = history.find((h: any) => h.tag === 'demo' && String(h.text).startsWith('Welcome to VoicePrompter'));
+        if (oldDemo) {
+            oldDemo.text = DEMO_TEXT;
+            oldDemo.preview = DEMO_TEXT.substring(0, 40) + '...';
+            try { localStorage.setItem('teleprompter_history', JSON.stringify(history)); } catch { /* storage unavailable */ }
+        }
         renderHistoryList(history, loadScript);
     }
 
