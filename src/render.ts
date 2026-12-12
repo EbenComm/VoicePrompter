@@ -2,6 +2,8 @@ import { els } from './elements';
 import { state } from './state';
 import { HistoryItem } from './types';
 import { onPositionChanged, onScriptLoaded, applyFocusMode } from './interview';
+import { scriptDisplayName } from './script-parser';
+import { deleteHistoryItem, getHistory } from './storage';
 
 export function renderScript(): void {
     els.scriptContent.innerHTML = '';
@@ -371,19 +373,49 @@ export function renderHistoryList(history: HistoryItem[], onLoad: (text: string,
             els.inputScript.value = item.text;
             onLoad(item.text, item.googleDocUrl || null);
         };
-        div.innerHTML = `
-            <div class="flex flex-col text-left overflow-hidden mr-2">
-                <span class="text-gray-300 text-sm font-medium truncate font-mono">${item.preview}</span>
-                <div class="flex items-center gap-2">
-                    <span class="text-gray-500 text-xs">${item.date}</span>
-                    ${item.tag ? `<span class="text-[9px] font-bold bg-[#FFBB00]/10 text-[#FFBB00] px-1.5 py-0.5 rounded-full uppercase tracking-wider">${item.tag}</span>` : ''}
-                    ${item.googleDocUrl ? `<span class="text-[9px] font-bold bg-blue-500/10 text-blue-400 px-1.5 py-0.5 rounded-full uppercase tracking-wider">Google Doc</span>` : ''}
-                </div>
-            </div>
-            <div class="flex-shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-500 opacity-0 group-hover:opacity-100 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-            </div>
-        `;
+        const { name, detail } = scriptDisplayName(item.text);
+        const left = document.createElement('div');
+        left.className = 'flex flex-col text-left overflow-hidden mr-2 min-w-0';
+        const title = document.createElement('span');
+        title.className = 'text-gray-200 text-sm font-medium truncate';
+        title.textContent = name;
+        const meta = document.createElement('div');
+        meta.className = 'flex items-center gap-2 min-w-0';
+        const info = document.createElement('span');
+        info.className = 'text-gray-500 text-xs truncate';
+        info.textContent = `${detail} · ${item.date}`;
+        meta.appendChild(info);
+        const addTag = (label: string, cls: string) => {
+            const t = document.createElement('span');
+            t.className = `text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider flex-shrink-0 ${cls}`;
+            t.textContent = label;
+            meta.appendChild(t);
+        };
+        if (item.tag === 'demo') addTag('Example', 'bg-[#FFBB00]/10 text-[#FFBB00]');
+        if (item.googleDocUrl) addTag('Google Doc', 'bg-blue-500/10 text-blue-400');
+        left.append(title, meta);
+
+        // Remove just this one (two clicks, like Clear History)
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'history-delete flex-shrink-0';
+        del.title = 'Remove from Recent scripts';
+        del.setAttribute('aria-label', `Remove ${name} from Recent scripts`);
+        del.textContent = '✕';
+        let armed = false;
+        del.onclick = (e) => {
+            e.stopPropagation();
+            if (!armed) {
+                armed = true;
+                del.textContent = 'Remove?';
+                del.classList.add('is-armed');
+                setTimeout(() => { armed = false; del.textContent = '✕'; del.classList.remove('is-armed'); }, 3000);
+                return;
+            }
+            deleteHistoryItem(item.id);
+            renderHistoryList(getHistory(), onLoad);
+        };
+        div.append(left, del);
         els.historyList.appendChild(div);
     });
 }

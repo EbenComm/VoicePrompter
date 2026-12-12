@@ -410,3 +410,7 @@ input[type=range]::-moz-range-track {
     background: linear-gradient(#000 80%, rgba(0,0,0,0)); pointer-events: none;
 }
 .strip-mode .answer-bar::after { height: 16px; background: linear-gradient(#000 85%, rgba(0,0,0,0)); }
+/* Recent scripts: remove one */
+.history-delete { color: #737373; font-size: 13px; padding: 6px 9px; border-radius: 6px; min-width: 32px; }
+.history-delete:hover { color: #f5f5f5; background: #404040; }
+.history-delete.is-armed { color: #fff; background: #b91c1c; }

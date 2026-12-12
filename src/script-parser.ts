@@ -161,3 +161,14 @@ export function describeScript(text: string, splitSetting: string, defaultTarget
     if (real.length <= 1) return `${wordsTotal} words · about ${fmt(mins)} at a steady pace`;
     return `${real.length} answers · ${wordsTotal} words · about ${fmt(mins)} read at a steady pace`;
 }
+
+/** Readable name for the Recent scripts list: first heading or line, plus answer count. */
+export function scriptDisplayName(text: string): { name: string; detail: string } {
+    const first = cleanMarkdown(text).split('\n').map(l => l.replace(/^#+\s*/, '').trim()).find(l => l) || 'Untitled script';
+    const name = first.length > 60 ? first.slice(0, 57) + '…' : first;
+    const { sections } = buildScript(text, { preserveFormatting: true, splitSetting: 'auto', defaultTargetSec: 180 });
+    const real = sections.filter(s => s.speakable > 0);
+    const words = real.reduce((a, s) => a + s.speakable, 0);
+    const detail = real.length > 1 ? `${real.length} answers · ${words} words` : `${words} words`;
+    return { name, detail };
+}
