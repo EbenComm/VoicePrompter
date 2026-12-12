@@ -50,6 +50,7 @@ export const state: AppState = {
         targetMinutes: 3,
         focusMode: false,
         fuzzyMatching: true,
-        splitLevel: 'auto'
+        splitLevel: 'auto',
+        stripMode: 'auto'
     }
 };

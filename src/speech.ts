@@ -2,7 +2,7 @@ import { state } from './state';
 import { els } from './elements';
 import { updateMicUI, updateHighlight, scrollToCurrent, advancePastSkipped, restartScript, navigateParagraphs } from './render';
 import { wordsMatch, STOPWORDS, normaliseNumber } from './matcher';
-import { goToSection, onPositionChanged, showToast } from './interview';
+import { goToSection, onPositionChanged, showToast, hideToast } from './interview';
 
 // Track the last matched word to prevent matching the same word twice in a row
 let lastMatchedWord = '';
@@ -63,24 +63,35 @@ function wireDictation(d: any) {
         dictationRecent = tailWords(`${dictationRecent} ${text}`, 12);
         if (!same) processTranscript(dictationRecent);
     });
-    d.onState(({ state: s, reason }: { state: string; reason?: string }) => {
-        if (s === 'listening') {
+    d.onState(({ state: st, reason }: { state: string; reason?: string }) => {
+        if (st === 'listening') {
+            hideToast();
             updateMicUI(true);
-        } else if (s === 'idle') {
+        } else if (st === 'idle') {
+            const wasListening = state.isListening;
             state.isListening = false;
             updateMicUI(false);
-            const msg: Record<string, string> = {
-                viewer_stopped: 'Listening stopped.',
-                hidden: 'Listening paused because the page was hidden. Tap the mic to carry on.',
-                time_limit: 'Listening stops after 60 minutes. Tap the mic to carry on.',
-                not_granted: 'Microphone access is off for this page. You can switch it on in the page’s Permissions menu.',
-                unavailable: 'Voice tracking isn’t available in this browser. Try Chrome, or use Auto-scroll in settings.',
-                rate_limited: 'The microphone is busy. Try again in a moment.',
-                upstream_error: 'The microphone or speech service had a problem. Try again.'
-            };
-            if (reason && msg[reason]) showToast(msg[reason]);
+            if (reason && reason !== 'stopped') reportStop(reason, wasListening);
         }
     });
+}
+
+const STOP_MESSAGES: Record<string, string> = {
+    hidden: 'Listening stopped: the prompter window was covered, minimised or switched away from. Keep it visible (pin it on top), then click the mic to carry on.',
+    viewer_stopped: 'Listening stopped because Stop was pressed in Claude’s listening bar. Click the mic to carry on.',
+    time_limit: 'Listening stopped: Claude’s dictation allows up to 60 minutes per session. Click the mic to carry on.',
+    not_granted: 'Listening stopped: microphone access is off for this page. Switch it on in the page’s Permissions menu, then click the mic.',
+    dismissed: 'The microphone question was closed without an answer. Click the mic to be asked again.',
+    unavailable: 'Voice tracking isn’t available here. Open the page in Chrome, or use Auto-scroll in settings.',
+    rate_limited: 'Listening stopped: the microphone is busy (Claude may be using it elsewhere). Try again in a moment.',
+    upstream_error: 'Listening stopped: the microphone or speech service had a problem. Click the mic to try again.'
+};
+
+function reportStop(reason: string, wasListening: boolean) {
+    const msg = STOP_MESSAGES[reason] ?? STOP_MESSAGES.upstream_error;
+    // Unexpected stops stay on screen until the mic is clicked again
+    const sticky = wasListening && reason !== 'dismissed';
+    showToast(`${msg} (${reason})`, 8000, sticky);
 }
 
 function norm(t: string) { return t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim(); }
@@ -168,11 +179,9 @@ export function startListening(): void {
         p.catch((err: any) => {
             state.isListening = false;
             updateMicUI(false);
-            const code = err?.code;
-            if (code === 'not_granted') showToast('Microphone access is off for this page. You can switch it on in the page’s Permissions menu.');
-            else if (code === 'unavailable') showToast('Voice tracking isn’t available here. Open the page in Chrome, or use Auto-scroll in settings.');
-            else if (code === 'rate_limited') showToast('The microphone is busy. Try again in a moment.');
-            else if (code !== 'stopped' && code !== 'dismissed') showToast('Couldn’t start listening. Try again.');
+            const code = err?.code || 'upstream_error';
+            if (code === 'no_gesture') showToast('Click the mic button to start listening. (no_gesture)');
+            else if (code !== 'stopped') reportStop(code, false);
         });
         return;
     }

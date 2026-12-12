@@ -26,6 +26,7 @@ export interface InterviewSettings {
     focusMode: boolean;         // show one answer at a time
     fuzzyMatching: boolean;     // tolerant word matching
     splitLevel: 'auto' | '1' | '2' | '3';
+    stripMode: 'auto' | 'on' | 'off';
 }
 
 export interface AppConfig {

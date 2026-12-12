@@ -1315,7 +1315,7 @@ function pinDockToVisualViewport(): void {
         // re-runs this once the prompter becomes visible.
         if (dock.offsetHeight === 0) return;
         const visualBottomInLayout = vv.offsetTop + vv.height;
-        const margin = 32; // matches original `bottom-8`
+        const margin = document.body.classList.contains('strip-mode') ? 2 : 32; // 32 matches original `bottom-8`
         dock.style.bottom = 'auto';
         dock.style.top = `${visualBottomInLayout - dock.offsetHeight - margin}px`;
     };
@@ -1326,6 +1326,7 @@ function pinDockToVisualViewport(): void {
     }
     dockPinned = true;
     vv.addEventListener('resize', update);
+    window.addEventListener('vp-strip-change', () => requestAnimationFrame(update));
     vv.addEventListener('scroll', update);
     // After an orientation change iOS reports stale visualViewport dimensions
     // for a beat, so recompute on the next frame *and* after a short delay.

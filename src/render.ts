@@ -123,7 +123,12 @@ export function scrollToCurrent(): void {
             const containerHeight = els.scrollContainer.clientHeight;
             // Position based on user setting (percentage from top)
             const positionRatio = state.config.activeLinePosition / 100;
-            const targetPosition = currentWordObj.element.offsetTop - (containerHeight * positionRatio);
+            let targetPosition = currentWordObj.element.offsetTop - (containerHeight * positionRatio);
+            // Strip mode: keep the current line right under the answer bar (nearest the webcam)
+            if (document.body.classList.contains('strip-mode')) {
+                const bar = document.getElementById('answerBar');
+                targetPosition = currentWordObj.element.offsetTop - ((bar?.offsetHeight ?? 40) + 6);
+            }
 
             if (state.config.smoothAnimations) {
                 smoothScrollTo(els.scrollContainer, targetPosition, 600);

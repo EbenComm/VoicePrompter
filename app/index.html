@@ -544,6 +544,15 @@
                 </label>
                 <p class="text-[10px] text-neutral-500 -mt-2">Copes with accents, near-miss words, numbers said as words and skipped lines.</p>
                 <label class="flex items-center justify-between gap-3">
+                    <span class="text-sm text-neutral-300">Strip mode (under webcam)</span>
+                    <select id="stripModeSelect" class="bg-neutral-800 border border-neutral-700 rounded px-2 py-1 text-sm text-neutral-300">
+                        <option value="auto">Auto</option>
+                        <option value="on">On</option>
+                        <option value="off">Off</option>
+                    </select>
+                </label>
+                <p class="text-[10px] text-neutral-500 -mt-2">Auto turns it on when the window is short. Keeps your current line right under the bar, nearest the camera.</p>
+                <label class="flex items-center justify-between gap-3">
                     <span class="text-sm text-neutral-300">Split answers at</span>
                     <select id="splitLevelSelect" class="bg-neutral-800 border border-neutral-700 rounded px-2 py-1 text-sm text-neutral-300">
                         <option value="auto">Auto</option>

@@ -39,13 +39,17 @@ export function saveInterviewSettings(): void {
 
 // ── Toast ────────────────────────────────────────────────────────────────
 let toastTimer: number | null = null;
-export function showToast(msg: string, ms = 5000): void {
+export function showToast(msg: string, ms = 5000, sticky = false): void {
     const t = $('vpToast');
     if (!t) return;
     t.textContent = msg;
+    t.classList.toggle('is-sticky', sticky);
     t.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => t.classList.add('hidden'), ms);
+    toastTimer = sticky ? null : window.setTimeout(() => t.classList.add('hidden'), ms);
+}
+export function hideToast(): void {
+    $('vpToast')?.classList.add('hidden');
 }
 
 // ── Sections ─────────────────────────────────────────────────────────────
@@ -136,13 +140,13 @@ function renderTimer(): void {
     timer.dataset.level = ratio >= 1 ? 'over' : ratio >= 0.8 ? 'near' : 'ok';
 
     // Pace: how far through the words vs how far through the time
-    let read = 0;
-    for (let i = s.start; i <= s.end && i < state.currentIndex; i++) if (!state.scriptWords[i].skip) read++;
+    const read = wordsRead(si);
     const done = s.speakable ? read / s.speakable : 0;
     ($('paceFill') as HTMLElement).style.width = `${Math.min(100, done * 100)}%`;
     ($('paceMark') as HTMLElement).style.left = `${Math.min(100, ratio * 100)}%`;
     const pace = $('paceLabel');
-    if (used < 8 || !s.speakable) pace.textContent = '';
+    if (!read && state.isListening) pace.textContent = 'Timer starts on your first word';
+    else if (used < 8 || !s.speakable) pace.textContent = '';
     else if (sectionFinished(si)) pace.textContent = ratio > 1 ? `Done, ${fmt(used - target)} over` : `Done, ${fmt(target - used)} to spare`;
     else if (done - ratio > 0.12) pace.textContent = 'Ahead of time: you can slow down';
     else if (ratio - done > 0.12) pace.textContent = 'Behind time: pick up the pace';
@@ -157,17 +161,25 @@ function total(): void {
     if (el) el.textContent = state.sections.length > 1 ? `Total ${fmt(all)} / ${fmt(tgt)}` : '';
 }
 
+// Real clock time (keeps counting if the window is covered or throttled).
+// An answer's clock starts at its first spoken word and stops at its last.
 let lastTick = 0;
-function tick(now: number) {
+function wordsRead(si: number): number {
+    const s = state.sections[si];
+    let read = 0;
+    for (let i = s.start; i <= s.end && i < state.currentIndex; i++) if (!state.scriptWords[i].skip) read++;
+    return read;
+}
+function tick() {
+    const now = Date.now();
     if (lastTick && state.isListening && state.sections.length) {
         const si = currentSection();
-        if (!sectionFinished(si)) {
-            state.sectionTimes[si] = (state.sectionTimes[si] || 0) + Math.min(1000, now - lastTick);
+        if (!sectionFinished(si) && wordsRead(si) > 0) {
+            state.sectionTimes[si] = (state.sectionTimes[si] || 0) + Math.min(70000, now - lastTick);
         }
         renderTimer();
     }
     lastTick = now;
-    requestAnimationFrame(tick);
 }
 
 export function resetTimers(): void {
@@ -309,5 +321,44 @@ export function initInterview(onSettingsChanged: () => void): void {
     });
 
     updateSetupSummary();
-    requestAnimationFrame(tick);
+    setInterval(tick, 250);
+    initStripMode(onSettingsChanged);
+}
+
+// ── Strip mode: a short, wide window pinned under the webcam ──────────────
+function stripActive(): boolean {
+    const m = state.interview.stripMode;
+    return m === 'on' || (m === 'auto' && window.innerHeight < 420);
+}
+export function isStripMode(): boolean {
+    return document.body.classList.contains('strip-mode');
+}
+function applyStrip() {
+    const on = stripActive();
+    if (on !== isStripMode()) {
+        document.body.classList.toggle('strip-mode', on);
+        window.dispatchEvent(new Event('vp-strip-change'));
+        setTimeout(scrollToCurrent, 50);
+    }
+}
+function initStripMode(onSettingsChanged: () => void) {
+    const sel = $('stripModeSelect') as HTMLSelectElement;
+    sel.value = state.interview.stripMode;
+    sel.addEventListener('change', () => {
+        state.interview.stripMode = sel.value as any;
+        applyStrip();
+        onSettingsChanged();
+    });
+    window.addEventListener('resize', applyStrip);
+    applyStrip();
+    // In strip mode the controls appear when the mouse moves, then fade
+    let hideTimer: number | null = null;
+    const wake = () => {
+        if (!isStripMode()) return;
+        document.body.classList.add('strip-awake');
+        if (hideTimer) clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => document.body.classList.remove('strip-awake'), 2500);
+    };
+    document.addEventListener('mousemove', wake);
+    document.addEventListener('touchstart', wake);
 }
