@@ -4,6 +4,7 @@ export type ScrollingMode = 'voice' | 'sound' | 'constant';
 export interface ScriptWord {
     word: string;
     clean: string;
+    parts?: string[];       // pieces of a hyphenated or slashed word ("data-protection" → data, protection)
     element: HTMLElement | null;
     skip: boolean;
     isStop: boolean;

@@ -1,11 +1,15 @@
 import { state } from './state';
 import { els } from './elements';
 import { updateMicUI, updateHighlight, scrollToCurrent, advancePastSkipped, restartScript, navigateParagraphs } from './render';
-import { wordsMatch, STOPWORDS, normaliseNumber } from './matcher';
+import { matchesScriptWord, wordForms, STOPWORDS, normaliseNumber } from './matcher';
+import type { ScriptWord } from './types';
 import { goToSection, onPositionChanged, showToast, hideToast } from './interview';
 
 // Track the last matched word to prevent matching the same word twice in a row
 let lastMatchedWord = '';
+// Every form of the last matched word, so a piece of it ("data" from
+// "data-protection") isn't matched again further ahead.
+let lastMatchedForms: string[] = [];
 
 let speechBlocked = false;
 
@@ -158,6 +162,7 @@ export function setRecognitionLanguage(lang: string): void {
 
 export function startListening(): void {
     lastMatchedWord = '';
+    lastMatchedForms = [];
     if (engine === 'dictation' && dictation) {
         state.isListening = true;
         dictationRecent = '';
@@ -196,6 +201,7 @@ export function startListening(): void {
 
 export function stopListening(): void {
     lastMatchedWord = '';
+    lastMatchedForms = [];
     if (engine === 'dictation' && dictation) {
         state.isListening = false;
         dictation.stop().catch(() => { });
@@ -250,6 +256,7 @@ function handleCommand(transcript: string): boolean {
     console.log(`[VoiceCommand] TRIGGER: ${lastTwo}`);
     fn();
     lastMatchedWord = '';
+    lastMatchedForms = [];
     dictationRecent = '';
     onPositionChanged();
     return true;
@@ -268,6 +275,7 @@ function cleanSpoken(w: string) {
 
 function moveTo(idx: number, cleanWord: string) {
     lastMatchedWord = cleanWord;
+    lastMatchedForms = wordForms(state.scriptWords[idx]);
     state.currentIndex = idx + 1;
     advancePastSkipped();
     updateHighlight();
@@ -285,8 +293,8 @@ function matchWords(spokenWords: string[]) {
     // The newest words matter most: anchor on the last three spoken words.
     const offset = Math.max(0, spoken.length - 3);
     const recent = spoken.slice(offset);
-    const spokenIndex = (scriptClean: string) => {
-        for (let k = recent.length - 1; k >= 0; k--) if (wordsMatch(scriptClean, recent[k], fuzzy)) return offset + k;
+    const spokenIndex = (sw: ScriptWord) => {
+        for (let k = recent.length - 1; k >= 0; k--) if (matchesScriptWord(sw, recent[k], fuzzy)) return offset + k;
         return -1;
     };
 
@@ -299,10 +307,10 @@ function matchWords(spokenWords: string[]) {
 
         // A common word further ahead isn't enough evidence to jump to it
         const tooCommon = fuzzy && validWordsChecked >= 2 && STOPWORDS.has(w.clean);
-        const k = tooCommon ? -1 : spokenIndex(w.clean);
+        const k = tooCommon ? -1 : spokenIndex(w);
 
         if (k >= 0) {
-            if (w.clean === lastMatchedWord && validWordsChecked > 0) {
+            if (validWordsChecked > 0 && (w.clean === lastMatchedWord || wordForms(w).some(f => lastMatchedForms.includes(f)))) {
                 scriptPtr++;
                 validWordsChecked++;
                 continue;
@@ -328,7 +336,7 @@ function followOn(rest: string[], fuzzy: boolean) {
         while (ptr < state.scriptWords.length && checked < 3) {
             const w = state.scriptWords[ptr];
             if (w.skip) { ptr++; continue; }
-            if (wordsMatch(w.clean, s, fuzzy)) { moveTo(ptr, w.clean); break; }
+            if (matchesScriptWord(w, s, fuzzy)) { moveTo(ptr, w.clean); break; }
             ptr++; checked++;
         }
     }
@@ -345,8 +353,8 @@ function recoverSkippedLine(spoken: string[], fromPtr: number) {
     }
     for (let k = 0; k + 2 < ahead.length; k++) {
         const ok = tail.every((s, j) => {
-            const sc = state.scriptWords[ahead[k + j]].clean;
-            return wordsMatch(sc, s, true) || normaliseNumber(sc) === normaliseNumber(s);
+            const sw = state.scriptWords[ahead[k + j]];
+            return matchesScriptWord(sw, s, true) || normaliseNumber(sw.clean) === normaliseNumber(s);
         });
         if (ok) {
             const last = ahead[k + 2];

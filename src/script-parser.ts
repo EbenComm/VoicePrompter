@@ -78,6 +78,13 @@ export function cleanWordForMatch(word: string): string {
     return word.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 }
 
+/** Pieces of a joined word such as "data-protection", "go/no-go" or "2018–19",
+ *  so each piece can be matched when it is spoken as a separate word. */
+export function wordParts(word: string): string[] | undefined {
+    const parts = word.split(/[-‐‑–—\/]+/).map(cleanWordForMatch).filter(Boolean);
+    return parts.length > 1 ? parts : undefined;
+}
+
 interface BuildResult { words: ScriptWord[]; sections: ScriptSection[] }
 
 /** Build prompter words and answer sections from cleaned text. */
@@ -137,7 +144,7 @@ export function buildScript(text: string, opts: { preserveFormatting: boolean; s
             const shouldSkip = inBracket || /[\u{1F300}-\u{1F9FF}]/u.test(word);
             if (word.includes(']')) inBracket = false;
             const clean = cleanWordForMatch(word);
-            words.push({ word, clean, element: null, skip: shouldSkip || !clean, isStop: false, section: sections.length - 1 });
+            words.push({ word, clean, parts: wordParts(word), element: null, skip: shouldSkip || !clean, isStop: false, section: sections.length - 1 });
         });
         pushBreak();
     });

@@ -38,6 +38,19 @@ function editDistance(a: string, b: string, max: number): number {
     return prev[b.length];
 }
 
+/** Does a spoken word count as this script word, or as one piece of a joined
+ *  word like "data-protection"? Pieces that are common short words ("to" in
+ *  "acceptance-to-payment") don't count on their own. */
+export function matchesScriptWord(w: { clean: string; parts?: string[] }, spoken: string, fuzzy: boolean): boolean {
+    if (wordsMatch(w.clean, spoken, fuzzy)) return true;
+    return !!w.parts && w.parts.some(p => !STOPWORDS.has(p) && wordsMatch(p, spoken, fuzzy));
+}
+
+/** All the forms a script word can be heard as. */
+export function wordForms(w: { clean: string; parts?: string[] }): string[] {
+    return w.parts ? [w.clean, ...w.parts] : [w.clean];
+}
+
 /** Does a spoken word count as the script word? */
 export function wordsMatch(script: string, spoken: string, fuzzy: boolean): boolean {
     if (!script || !spoken) return false;
