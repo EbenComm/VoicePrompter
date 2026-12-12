@@ -121,9 +121,27 @@ export function scrollToCurrent(): void {
         const currentWordObj = state.scriptWords[state.currentIndex];
         if (currentWordObj && currentWordObj.element && currentWordObj.element.offsetParent !== null) {
             const containerHeight = els.scrollContainer.clientHeight;
+            // Space above the script matches the line position, so the first
+            // line starts where every other line is read (not lower down)
+            els.topSpacer.style.height = `calc(${state.config.activeLinePosition}vh + 20px)`;
             // Position based on user setting (percentage from top)
             const positionRatio = state.config.activeLinePosition / 100;
             let targetPosition = currentWordObj.element.offsetTop - (containerHeight * positionRatio);
+            // Full-size window, at the first word of an answer: keep the
+            // answer's heading (the question) in view above it
+            const isStrip = document.body.classList.contains('strip-mode');
+            const block = currentWordObj.element.parentElement;
+            if (!isStrip && block?.classList.contains('section-block')) {
+                const si = currentWordObj.section ?? 0;
+                const atStart = state.scriptWords.every((w, i) => i >= state.currentIndex || w.section !== si || w.skip);
+                const first = block.firstElementChild as HTMLElement | null;
+                if (atStart && first && first.classList.contains('lead-heading')) {
+                    targetPosition = Math.min(targetPosition, first.offsetTop - (containerHeight * positionRatio));
+                }
+            }
+            // Never put the current line under the answer bar or its fade
+            const barEl = document.getElementById('answerBar');
+            if (barEl) targetPosition = Math.min(targetPosition, currentWordObj.element.offsetTop - (barEl.offsetHeight + 26));
             // Strip mode: keep the current line right under the answer bar (nearest the webcam)
             if (document.body.classList.contains('strip-mode')) {
                 const bar = document.getElementById('answerBar');

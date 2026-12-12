@@ -25,7 +25,7 @@ export const state: AppState = {
         paragraphSpacing: 0.5,
         smoothAnimations: false,
         highlightActiveWord: true,
-        activeLinePosition: 35, // Default to 35% from top
+        activeLinePosition: 15, // Near the top, close to the webcam (interview edition)
         lookaheadWords: 6, // Default lookahead
         dockOpacity: 50, // Default dock opacity (50%)
         fontFamily: 'mono', // Default font

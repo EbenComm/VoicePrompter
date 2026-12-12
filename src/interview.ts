@@ -16,6 +16,8 @@ export function loadInterviewSettings(): void {
             if (saved.config) Object.assign(state.config, saved.config);
             // v2: voice commands now start off (they could fire on the panel's own words)
             if ((saved.v ?? 1) < 2) state.config.voiceCommandsEnabled = false;
+            // v3: line position default moved from 35% to 15% (nearer the webcam)
+            if ((saved.v ?? 1) < 3 && state.config.activeLinePosition === 35) state.config.activeLinePosition = 15;
             if (saved.language) state.languageSetting = saved.language;
         }
     } catch { /* storage unavailable */ }
@@ -27,7 +29,7 @@ export function saveInterviewSettings(): void {
             activeLinePosition, lookaheadWords, dockOpacity, voiceCommandsEnabled, highlightActiveWord,
             smoothAnimations, scrollingMode, scrollSpeed } = state.config;
         localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-            v: 2,
+            v: 3,
             interview: state.interview,
             config: { fontSize, lineHeight, margin, textColor, bgColor, textAlign, fontFamily, paragraphSpacing,
                 activeLinePosition, lookaheadWords, dockOpacity, voiceCommandsEnabled, highlightActiveWord,
@@ -363,7 +365,13 @@ function initStripMode(onSettingsChanged: () => void) {
         applyStrip();
         onSettingsChanged();
     });
-    window.addEventListener('resize', applyStrip);
+    let resizeTimer: number | null = null;
+    window.addEventListener('resize', () => {
+        applyStrip();
+        // Re-place the current line after any resize (maximise, restore, drag)
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(scrollToCurrent, 150);
+    });
     applyStrip();
     // In strip mode the controls appear when the mouse moves, then fade
     let hideTimer: number | null = null;
