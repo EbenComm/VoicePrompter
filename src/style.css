@@ -397,8 +397,8 @@ input[type=range]::-moz-range-track {
 .strip-mode .answer-list-panel { inset: 40px 8px auto 8px; max-height: calc(100vh - 50px); }
 .strip-mode #settingsPanel { top: 36px !important; max-height: calc(100vh - 44px) !important; }
 .strip-mode .vp-toast { top: auto; bottom: 8px; font-size: 13px; padding: 6px 10px; }
-/* Strip mode: normal word spacing so more words fit on each line */
-.strip-mode .script-word { margin-right: 0.26em; margin-bottom: 0.1em; }
+/* Normal word spacing in every size so the script reads like ordinary text */
+.script-word { margin-right: 0.26em; margin-bottom: 0.1em; }
 /* Strip mode: the answer's title is already in the bar, so hide the headings
    above it and mark the start of each answer with a thin line instead */
 .strip-mode .lead-heading { display: none; }
@@ -407,6 +407,6 @@ input[type=range]::-moz-range-track {
 /* Fade under the bar (all sizes) so a half-hidden line above never peeks out */
 .answer-bar::after {
     content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 22px;
-    background: linear-gradient(#000 55%, rgba(0,0,0,0)); pointer-events: none;
+    background: linear-gradient(#000 80%, rgba(0,0,0,0)); pointer-events: none;
 }
 .strip-mode .answer-bar::after { height: 16px; background: linear-gradient(#000 85%, rgba(0,0,0,0)); }
