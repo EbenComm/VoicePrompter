@@ -12,9 +12,6 @@ let speechBlocked = false;
 // Voice command arming to prevent duplicate triggers
 let commandArmed = true;
 
-// Arc / silent-fail detection
-let isFirstStart = true;
-let gotResultOnFirstStart = false;
 
 // Which engine turns speech into text:
 //  - 'native'    the browser's Web Speech API (normal website / fork)
@@ -113,8 +110,7 @@ function initNative(fromArtifact: boolean): void {
     state.recognition.lang = state.selectedLanguage;
 
     state.recognition.onresult = (event: any) => {
-        if (isFirstStart) gotResultOnFirstStart = true;
-        let transcript = '';
+            let transcript = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
             transcript += event.results[i][0].transcript;
         }
@@ -123,36 +119,30 @@ function initNative(fromArtifact: boolean): void {
 
     state.recognition.onerror = (e: any) => {
         console.log('error:', e.error, e.message);
-        if (isFirstStart && !gotResultOnFirstStart) {
-            isFirstStart = false;
-            if (!['not-allowed', 'service-not-allowed', 'audio-capture', 'aborted'].includes(e.error)) {
-                showBrowserWarning();
-            } else if (e.error === 'not-allowed') {
-                showToast('Microphone access was blocked. Allow the microphone for this site and try again.');
-            }
-            state.isListening = false;
-            updateMicUI(false);
-            return;
+        // Silence is normal: Chrome ends a session after a few quiet seconds.
+        // onend restarts it while we're still listening.
+        if (e.error === 'no-speech') return;
+        if (e.error === 'network') {
+            showToast('Voice tracking needs an internet connection (Chrome sends speech to Google to recognise it). (network)', 8000, true);
+            return; // onend will try again
         }
-        if (e.error === 'aborted') {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+            showToast('Microphone access is blocked for this page. Click the lock or tune icon next to the address (or the app’s ⋮ menu → App info → Site settings) and allow the microphone. (' + e.error + ')', 10000, true);
+        } else if (e.error === 'audio-capture') {
+            showToast('No microphone was found. Check your headset is connected and chosen in Windows sound settings. (audio-capture)', 10000, true);
+        } else if (e.error === 'aborted') {
             speechBlocked = true;
             const isIPad = navigator.userAgent.includes('iPad') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 2);
             const isPWA = (window.navigator as any).standalone === true || window.matchMedia('(display-mode: standalone)').matches;
             if (isIPad && isPWA) els.ipadPwaWarning.classList.remove('hidden');
-            state.isListening = false;
-            updateMicUI(false);
+        } else {
+            showToast('Speech recognition had a problem. Click the mic to try again. (' + e.error + ')', 8000, true);
         }
+        state.isListening = false;
+        updateMicUI(false);
     };
 
     state.recognition.onend = () => {
-        if (isFirstStart && !gotResultOnFirstStart) {
-            isFirstStart = false;
-            if (!fromArtifact) showBrowserWarning();
-            state.isListening = false;
-            updateMicUI(false);
-            return;
-        }
-        isFirstStart = false;
         if (speechBlocked) return;
         if (state.isListening) {
             try { state.recognition.start(); } catch (error) { console.error('Failed to restart speech recognition:', error); }
@@ -195,6 +185,7 @@ export function startListening(): void {
     speechBlocked = false;
     try {
         state.recognition.start();
+        hideToast();
         updateMicUI(true);
     } catch (error) {
         console.error('Failed to start speech recognition:', error);

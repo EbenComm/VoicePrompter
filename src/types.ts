@@ -27,6 +27,7 @@ export interface InterviewSettings {
     fuzzyMatching: boolean;     // tolerant word matching
     splitLevel: 'auto' | '1' | '2' | '3';
     stripMode: 'auto' | 'on' | 'off';
+    stripFontSize: number;      // text size used in strip mode
 }
 
 export interface AppConfig {

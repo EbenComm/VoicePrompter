@@ -8,7 +8,7 @@ import { autoScrollManager } from './autoscroll';
 import { saveToHistory, getHistory, clearAllHistory } from './storage';
 import { ScrollingMode } from './types';
 import { buildScript } from './script-parser';
-import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast } from './interview';
+import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast, isStripMode, applyFontSize } from './interview';
 import { enterVideoMode, exitVideoMode, toggleVideoLayout, startRecording, stopRecording, flipCamera, getMediaConstraints } from './video';
 import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
@@ -679,9 +679,10 @@ els.settingsNativeAppBanner.addEventListener('click', () => {
 // Font Size Slider
 els.fontSizeInput.addEventListener('input', (e) => {
     const val = parseInt((e.target as HTMLInputElement).value);
-    state.config.fontSize = val;
-    els.fontSizeVal.textContent = `${val}px`;
-    els.scriptContent.style.fontSize = `${val}px`;
+    // In strip mode the slider sets the strip's own text size
+    if (isStripMode()) state.interview.stripFontSize = val;
+    else state.config.fontSize = val;
+    applyFontSize();
 });
 
 // Line Height Slider
@@ -1233,7 +1234,7 @@ function applyArtifactMode(): void {
 }
 
 function applySavedConfig(): void {
-    els.scriptContent.style.fontSize = `${state.config.fontSize}px`;
+    applyFontSize();
     els.scriptContent.style.paddingLeft = `${state.config.margin}%`;
     els.scriptContent.style.paddingRight = `${state.config.margin}%`;
     els.textColorInput.value = state.config.textColor;

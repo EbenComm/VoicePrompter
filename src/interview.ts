@@ -328,7 +328,20 @@ export function initInterview(onSettingsChanged: () => void): void {
 // ── Strip mode: a short, wide window pinned under the webcam ──────────────
 function stripActive(): boolean {
     const m = state.interview.stripMode;
-    return m === 'on' || (m === 'auto' && window.innerHeight < 420);
+    if (m !== 'auto') return m === 'on';
+    const w = window.innerWidth, h = window.innerHeight;
+    // Short window, or a wide-and-short one (like a strip under the webcam)
+    return h < 420 || (h <= 640 && w >= h * 1.2);
+}
+/** Text size for the prompter: strip mode has its own. */
+export function applyFontSize(): void {
+    const size = isStripMode() ? state.interview.stripFontSize : state.config.fontSize;
+    const el = document.getElementById('scriptContent');
+    if (el) el.style.fontSize = `${size}px`;
+    const input = document.getElementById('fontSizeInput') as HTMLInputElement | null;
+    const label = document.getElementById('fontSizeVal');
+    if (input) input.value = String(size);
+    if (label) label.textContent = `${size}px${isStripMode() ? ' (strip)' : ''}`;
 }
 export function isStripMode(): boolean {
     return document.body.classList.contains('strip-mode');
@@ -337,6 +350,7 @@ function applyStrip() {
     const on = stripActive();
     if (on !== isStripMode()) {
         document.body.classList.toggle('strip-mode', on);
+        applyFontSize();
         window.dispatchEvent(new Event('vp-strip-change'));
         setTimeout(scrollToCurrent, 50);
     }

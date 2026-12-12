@@ -386,7 +386,7 @@ input[type=range]::-moz-range-track {
 .strip-mode .pace-mark { top: -3px; height: 8px; }
 .strip-mode .pace-row { display: none; }
 .strip-mode #topSpacer { height: 40px; }
-.strip-mode #scriptContent { padding-bottom: 80vh; max-width: none; padding-left: 16px; padding-right: 16px; }
+.strip-mode #scriptContent { padding-bottom: 80vh !important; max-width: none; padding-left: max(16px, 2%) !important; padding-right: max(16px, 2%) !important; }
 .strip-mode .section-heading { font-size: 0.5em; margin: 0.4em 0 0.2em; }
 .strip-mode .focus-end-note { font-size: 14px; padding: 8px; margin-top: 1em; }
 /* Controls hidden until the mouse moves */
