@@ -10,6 +10,11 @@ let lastMatchedWord = '';
 // Every form of the last matched word, so a piece of it ("data" from
 // "data-protection") isn't matched again further ahead.
 let lastMatchedForms: string[] = [];
+// Position (counted across this listening session) of the last spoken word
+// that moved the highlight. Chrome resends earlier words with every update
+// ("need" then "needs"), so a word that already moved us must not move us
+// again, or an older word like "data" can jump to a later "data".
+let consumedSpoken = -1;
 
 let speechBlocked = false;
 
@@ -114,11 +119,13 @@ function initNative(fromArtifact: boolean): void {
     state.recognition.lang = state.selectedLanguage;
 
     state.recognition.onresult = (event: any) => {
-            let transcript = '';
+        let transcript = '';
+        let base = 0;
+        for (let i = 0; i < event.resultIndex; i++) base += countWords(event.results[i][0].transcript);
         for (let i = event.resultIndex; i < event.results.length; i++) {
-            transcript += event.results[i][0].transcript;
+            transcript += ' ' + event.results[i][0].transcript;
         }
-        processTranscript(transcript);
+        processTranscript(transcript, base);
     };
 
     state.recognition.onerror = (e: any) => {
@@ -145,6 +152,9 @@ function initNative(fromArtifact: boolean): void {
         state.isListening = false;
         updateMicUI(false);
     };
+
+    // Each (re)start begins a fresh list of results
+    state.recognition.addEventListener('start', () => { consumedSpoken = -1; });
 
     state.recognition.onend = () => {
         if (speechBlocked) return;
@@ -262,10 +272,16 @@ function handleCommand(transcript: string): boolean {
     return true;
 }
 
-function processTranscript(transcript: string) {
+function countWords(t: string) { const w = t.trim(); return w ? w.split(/\s+/).length : 0; }
+
+/** base: how many words came before this transcript in the listening session
+ *  (native engine). Without it, every word counts as new. */
+function processTranscript(transcript: string, base?: number) {
     if (state.config.voiceCommandsEnabled && handleCommand(transcript)) return;
-    const spokenWords = transcript.trim().toLowerCase().split(/\s+/);
-    matchWords(spokenWords.slice(-6));
+    const all = transcript.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const from = Math.max(0, all.length - 6);
+    const positions = all.map((_, i) => base === undefined ? null : base + i).slice(from);
+    matchWords(all.slice(from), positions);
 }
 
 // ── Word matching ─────────────────────────────────────────────────────────
@@ -283,10 +299,17 @@ function moveTo(idx: number, cleanWord: string) {
     onPositionChanged();
 }
 
-function matchWords(spokenWords: string[]) {
+function matchWords(spokenWords: string[], positions: (number | null)[]) {
     if (state.currentIndex >= state.scriptWords.length) return;
-    const spoken = spokenWords.map(cleanSpoken).filter(w => w.length > 0);
+    const spoken: string[] = [], pos: (number | null)[] = [];
+    spokenWords.forEach((raw, i) => {
+        const w = cleanSpoken(raw);
+        const p = positions[i];
+        // Skip words that have already moved the highlight
+        if (w && (p === null || p > consumedSpoken)) { spoken.push(w); pos.push(p); }
+    });
     if (spoken.length === 0) return;
+    const consume = (k: number) => { const p = pos[k]; if (p !== null && p > consumedSpoken) consumedSpoken = p; };
 
     const fuzzy = state.interview.fuzzyMatching;
     const LOOKAHEAD = state.config.lookaheadWords;
@@ -316,9 +339,10 @@ function matchWords(spokenWords: string[]) {
                 continue;
             }
             moveTo(scriptPtr, w.clean);
+            consume(k);
             // Several words can arrive at once: keep following the words
             // said after the matched one, word by word.
-            followOn(spoken.slice(k + 1), fuzzy);
+            followOn(spoken.slice(k + 1), fuzzy, i => consume(k + 1 + i));
             return;
         }
         scriptPtr++;
@@ -327,24 +351,24 @@ function matchWords(spokenWords: string[]) {
 
     // Recovery for skipped lines: find the last three spoken words in a row
     // further ahead (up to ~80 words) and jump there.
-    if (fuzzy) recoverSkippedLine(spoken, scriptPtr);
+    if (fuzzy && recoverSkippedLine(spoken, scriptPtr)) consume(spoken.length - 1);
 }
 
-function followOn(rest: string[], fuzzy: boolean) {
-    for (const s of rest) {
+function followOn(rest: string[], fuzzy: boolean, onMatch: (i: number) => void) {
+    rest.forEach((s, i) => {
         let ptr = state.currentIndex, checked = 0;
         while (ptr < state.scriptWords.length && checked < 3) {
             const w = state.scriptWords[ptr];
             if (w.skip) { ptr++; continue; }
-            if (matchesScriptWord(w, s, fuzzy)) { moveTo(ptr, w.clean); break; }
+            if (matchesScriptWord(w, s, fuzzy)) { moveTo(ptr, w.clean); onMatch(i); break; }
             ptr++; checked++;
         }
-    }
+    });
 }
 
-function recoverSkippedLine(spoken: string[], fromPtr: number) {
+function recoverSkippedLine(spoken: string[], fromPtr: number): boolean {
     const tail = spoken.filter(w => !STOPWORDS.has(w)).length >= 2 ? spoken.slice(-3) : null;
-    if (!tail || tail.length < 3) return;
+    if (!tail || tail.length < 3) return false;
 
     // Collect readable word indices ahead
     const ahead: number[] = [];
@@ -359,7 +383,8 @@ function recoverSkippedLine(spoken: string[], fromPtr: number) {
         if (ok) {
             const last = ahead[k + 2];
             moveTo(last, state.scriptWords[last].clean);
-            return;
+            return true;
         }
     }
+    return false;
 }
