@@ -89,8 +89,9 @@ export function goToSection(delta: number, absolute?: number): void {
     if (!state.sections.length) return;
     const cur = currentSection();
     let target = absolute ?? cur + delta;
-    // "previous" from part-way through an answer goes to its start first
-    if (absolute === undefined && delta < 0 && state.currentIndex > state.sections[cur].start + 3 && !sectionFinished(cur)) target = cur;
+    // "previous" after reading some of this answer goes to its start first;
+    // otherwise (nothing read yet, notes don't count) to the previous answer
+    if (absolute === undefined && delta < 0 && wordsRead(cur) >= 3 && !sectionFinished(cur)) target = cur;
     target = Math.max(0, Math.min(state.sections.length - 1, target));
     state.currentIndex = state.sections[target].start;
     advancePastSkipped();
