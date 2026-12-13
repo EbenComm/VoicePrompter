@@ -154,7 +154,9 @@ function initNative(fromArtifact: boolean): void {
     };
 
     // Each (re)start begins a fresh list of results
-    state.recognition.addEventListener('start', () => { consumedSpoken = -1; });
+    if (typeof state.recognition.addEventListener === 'function') {
+        state.recognition.addEventListener('start', () => { consumedSpoken = -1; });
+    }
 
     state.recognition.onend = () => {
         if (speechBlocked) return;
