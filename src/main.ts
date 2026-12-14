@@ -709,6 +709,7 @@ els.marginInput.addEventListener('input', (e) => {
     const val = parseInt((e.target as HTMLInputElement).value);
     state.config.margin = val;
     els.marginVal.textContent = `${val}%`;
+    els.scriptContent.style.setProperty('--vp-margin', `${val}%`);
     els.scriptContent.style.paddingLeft = `${val}%`;
     els.scriptContent.style.paddingRight = `${val}%`;
 });
@@ -1245,6 +1246,7 @@ function applyArtifactMode(): void {
 
 function applySavedConfig(): void {
     applyFontSize();
+    els.scriptContent.style.setProperty('--vp-margin', `${state.config.margin}%`);
     els.scriptContent.style.paddingLeft = `${state.config.margin}%`;
     els.scriptContent.style.paddingRight = `${state.config.margin}%`;
     els.textColorInput.value = state.config.textColor;
