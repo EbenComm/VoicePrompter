@@ -42,6 +42,18 @@ export function saveInterviewSettings(): void {
 // ── Toast ────────────────────────────────────────────────────────────────
 let toastTimer: number | null = null;
 export function showToast(msg: string, ms = 5000, sticky = false): void {
+    // While the prompter is open, messages go in the answer bar, never over the script
+    const prompterOpen = !document.getElementById('prompterContainer')?.classList.contains('hidden');
+    const bar = $('barStatus');
+    if (prompterOpen && bar) {
+        bar.textContent = msg.replace(/\s*\([a-z_-]+\)\s*$/i, '');
+        bar.title = msg;
+        bar.classList.toggle('is-alert', sticky);
+        bar.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = sticky ? null : window.setTimeout(() => bar.classList.add('hidden'), ms);
+        return;
+    }
     const t = $('vpToast');
     if (!t) return;
     t.textContent = msg;
@@ -52,6 +64,7 @@ export function showToast(msg: string, ms = 5000, sticky = false): void {
 }
 export function hideToast(): void {
     $('vpToast')?.classList.add('hidden');
+    $('barStatus')?.classList.add('hidden');
 }
 
 // ── Sections ─────────────────────────────────────────────────────────────
@@ -149,6 +162,7 @@ function renderTimer(): void {
     ($('paceMark') as HTMLElement).style.left = `${Math.min(100, ratio * 100)}%`;
     const pace = $('paceLabel');
     if (!read && state.isListening) pace.textContent = 'Timer starts on your first word';
+    else if (state.isListening && offScript() && !sectionFinished(si)) pace.textContent = 'Timer paused: not reading from this answer';
     else if (used < 8 || !s.speakable) pace.textContent = '';
     else if (sectionFinished(si)) pace.textContent = ratio > 1 ? `Done, ${fmt(used - target)} over` : `Done, ${fmt(target - used)} to spare`;
     else if (done - ratio > 0.12) pace.textContent = 'Ahead of time: you can slow down';
@@ -173,11 +187,21 @@ function wordsRead(si: number): number {
     for (let i = s.start; i <= s.end && i < state.currentIndex; i++) if (!state.scriptWords[i].skip) read++;
     return read;
 }
+// Off-script pause: the timer only counts while your words are matching the
+// answer. After 20 s with no matched words (talking off-script, listening to
+// the panel) it holds, and resumes on the next matched word.
+const OFF_SCRIPT_MS = 20000;
+let lastSpokenMatch = 0;
+export function noteSpokenMatch(): void { lastSpokenMatch = Date.now(); }
+function offScript(): boolean { return Date.now() - lastSpokenMatch > OFF_SCRIPT_MS; }
+
 function tick() {
     const now = Date.now();
+    const timer = document.getElementById('answerTimer');
+    if (timer) timer.classList.toggle('is-paused', state.isListening && offScript());
     if (lastTick && state.isListening && state.sections.length) {
         const si = currentSection();
-        if (!sectionFinished(si) && wordsRead(si) > 0) {
+        if (!sectionFinished(si) && wordsRead(si) > 0 && !offScript()) {
             state.sectionTimes[si] = (state.sectionTimes[si] || 0) + Math.min(70000, now - lastTick);
         }
         renderTimer();

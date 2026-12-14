@@ -3,7 +3,7 @@ import { els } from './elements';
 import { updateMicUI, updateHighlight, scrollToCurrent, advancePastSkipped, restartScript, navigateParagraphs } from './render';
 import { matchesScriptWord, wordForms, STOPWORDS, normaliseNumber } from './matcher';
 import type { ScriptWord } from './types';
-import { goToSection, onPositionChanged, showToast, hideToast } from './interview';
+import { goToSection, onPositionChanged, showToast, hideToast, noteSpokenMatch } from './interview';
 
 // Track the last matched word to prevent matching the same word twice in a row
 let lastMatchedWord = '';
@@ -17,6 +17,8 @@ let lastMatchedForms: string[] = [];
 let consumedSpoken = -1;
 
 let speechBlocked = false;
+let reconnectTimer: number | null = null;
+function reconnected() { if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; hideToast(); } }
 
 // Voice command arming to prevent duplicate triggers
 let commandArmed = true;
@@ -119,6 +121,7 @@ function initNative(fromArtifact: boolean): void {
     state.recognition.lang = state.selectedLanguage;
 
     state.recognition.onresult = (event: any) => {
+        reconnected();
         let transcript = '';
         let base = 0;
         for (let i = 0; i < event.resultIndex; i++) base += countWords(event.results[i][0].transcript);
@@ -134,7 +137,11 @@ function initNative(fromArtifact: boolean): void {
         // onend restarts it while we're still listening.
         if (e.error === 'no-speech') return;
         if (e.error === 'network') {
-            showToast('Voice tracking needs an internet connection (Chrome sends speech to Google to recognise it). (network)', 8000, true);
+            // Short drop-outs are normal and reconnect by themselves: say
+            // nothing unless listening hasn't come back after 5 seconds
+            if (!reconnectTimer) reconnectTimer = window.setTimeout(() => {
+                if (state.isListening) showToast('Reconnecting…', 0, true);
+            }, 5000);
             return; // onend will try again
         }
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -156,6 +163,7 @@ function initNative(fromArtifact: boolean): void {
     // Each (re)start begins a fresh list of results
     if (typeof state.recognition.addEventListener === 'function') {
         state.recognition.addEventListener('start', () => { consumedSpoken = -1; });
+        state.recognition.addEventListener('audiostart', () => reconnected());
     }
 
     state.recognition.onend = () => {
@@ -292,6 +300,7 @@ function cleanSpoken(w: string) {
 }
 
 function moveTo(idx: number, cleanWord: string) {
+    noteSpokenMatch();
     lastMatchedWord = cleanWord;
     lastMatchedForms = wordForms(state.scriptWords[idx]);
     state.currentIndex = idx + 1;
