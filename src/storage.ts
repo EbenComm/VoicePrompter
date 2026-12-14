@@ -8,7 +8,7 @@ export function getHistory(): HistoryItem[] {
 
 const MAX_HISTORY = 20;
 
-export function saveToHistory(text: string, googleDocUrl?: string | null): void {
+export function saveToHistory(text: string, googleDocUrl?: string | null, sourceName?: string | null): void {
     let history = getHistory();
     if (history.length > 0 && history[0].text === text) return;
 
@@ -22,6 +22,7 @@ export function saveToHistory(text: string, googleDocUrl?: string | null): void 
         preview: text.substring(0, 40) + (text.length > 40 ? '...' : ''),
         date: new Date().toLocaleDateString(),
         ...(existing?.tag ? { tag: existing.tag } : {}),
+        ...(sourceName || existing?.sourceName ? { sourceName: sourceName || existing?.sourceName } : {}),
         ...(googleDocUrl || existing?.googleDocUrl ? { googleDocUrl: googleDocUrl || existing?.googleDocUrl } : {})
     };
 

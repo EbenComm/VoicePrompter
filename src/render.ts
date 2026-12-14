@@ -380,10 +380,14 @@ export function renderHistoryList(history: HistoryItem[], onLoad: (text: string,
         title.className = 'text-gray-200 text-sm font-medium truncate';
         title.textContent = name;
         const meta = document.createElement('div');
-        meta.className = 'flex items-center gap-2 min-w-0';
+        meta.className = 'flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0';
         const info = document.createElement('span');
-        info.className = 'text-gray-500 text-xs truncate';
-        info.textContent = `${detail} · ${item.date}`;
+        info.className = 'text-gray-500 text-xs break-words min-w-0';
+        const saved = new Date(item.id);
+        const time = isNaN(saved.getTime()) ? '' : ` · ${saved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        const source = item.sourceName ? `${item.sourceName} · ` : '';
+        info.textContent = `${source}${detail} · ${item.date}${time}`;
+        info.title = info.textContent;
         meta.appendChild(info);
         const addTag = (label: string, cls: string) => {
             const t = document.createElement('span');
@@ -391,6 +395,7 @@ export function renderHistoryList(history: HistoryItem[], onLoad: (text: string,
             t.textContent = label;
             meta.appendChild(t);
         };
+        if (history.indexOf(item) === 0 && history.length > 1) addTag('Latest', 'bg-green-500/10 text-green-400');
         if (item.tag === 'demo') addTag('Example', 'bg-[#FFBB00]/10 text-[#FFBB00]');
         if (item.googleDocUrl) addTag('Google Doc', 'bg-blue-500/10 text-blue-400');
         left.append(title, meta);

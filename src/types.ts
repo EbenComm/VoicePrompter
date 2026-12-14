@@ -90,4 +90,5 @@ export interface HistoryItem {
     date: string;
     tag?: string;
     googleDocUrl?: string;
+    sourceName?: string;   // file name when opened with "Open notes file"
 }

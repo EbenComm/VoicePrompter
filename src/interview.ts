@@ -254,6 +254,13 @@ export function updateSetupSummary(): void {
     el.textContent = describeScript(ta.value, state.interview.splitLevel, state.interview.targetMinutes * 60);
 }
 
+// The notes file last opened, so Recent scripts can show its name
+let openedFile: { name: string; text: string } | null = null;
+/** Name of the opened notes file, if the text box still holds its text unchanged. */
+export function openedFileNameFor(text: string): string | null {
+    return openedFile && openedFile.text.replace(/\r\n?/g, '\n').trim() === text.replace(/\r\n?/g, '\n').trim() ? openedFile.name : null;
+}
+
 async function readFileInto(file: File) {
     const ta = $('inputScript') as HTMLTextAreaElement;
     if (/\.(docx?|pdf|pages|odt|rtf)$/i.test(file.name)) {
@@ -262,6 +269,7 @@ async function readFileInto(file: File) {
     }
     try {
         ta.value = await file.text();
+        openedFile = { name: file.name, text: ta.value };
         updateSetupSummary();
         showToast(`Opened ${file.name}`, 2500);
     } catch {

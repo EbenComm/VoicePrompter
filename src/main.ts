@@ -8,7 +8,7 @@ import { autoScrollManager } from './autoscroll';
 import { saveToHistory, getHistory, clearAllHistory } from './storage';
 import { ScrollingMode } from './types';
 import { buildScript } from './script-parser';
-import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast, isStripMode, applyFontSize } from './interview';
+import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast, isStripMode, applyFontSize, openedFileNameFor } from './interview';
 import { enterVideoMode, exitVideoMode, toggleVideoLayout, startRecording, stopRecording, flipCamera, getMediaConstraints } from './video';
 import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
@@ -239,7 +239,7 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
     state.googleDocUrl = googleDocUrl;
 
     // Save to history (unless it's a reload of the same text, handled by storage)
-    saveToHistory(scriptText, googleDocUrl);
+    saveToHistory(scriptText, googleDocUrl, openedFileNameFor(scriptText));
 
     // Detect language and update Speech Recognition
     let targetLang = state.languageSetting;

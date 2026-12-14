@@ -422,3 +422,10 @@ input[type=range]::-moz-range-track {
 /* Timer held while you're not reading from the answer */
 .answer-timer.is-paused { opacity: .45; }
 .answer-timer.is-paused::after { content: ' ⏸'; font-size: .8em; }
+/* Recent scripts: one column in narrow windows, two columns when wide; all entries reachable */
+.history-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 22rem; overflow-y: auto; padding-right: 4px; }
+@media (min-width: 768px) { .history-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+.history-list > * { min-width: 0 !important; }
+.history-list::-webkit-scrollbar { width: 8px; }
+.history-list::-webkit-scrollbar-thumb { background: #404040; border-radius: 8px; }
+.history-list::-webkit-scrollbar-track { background: transparent; }
