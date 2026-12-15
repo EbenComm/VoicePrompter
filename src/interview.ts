@@ -3,9 +3,10 @@
 import { state } from './state';
 import { updateHighlight, scrollToCurrent, advancePastSkipped } from './render';
 import { describeScript } from './script-parser';
+import { viewWin, viewDoc, byId, allInView, later } from './view';
 
 const SETTINGS_KEY = 'vp_interview_settings';
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId<T>(id) as T;
 
 // ── Saved settings ────────────────────────────────────────────────────────
 export function loadInterviewSettings(): void {
@@ -40,18 +41,18 @@ export function saveInterviewSettings(): void {
 }
 
 // ── Toast ────────────────────────────────────────────────────────────────
-let toastTimer: number | null = null;
+let cancelToast: (() => void) | null = null;
 export function showToast(msg: string, ms = 5000, sticky = false): void {
     // While the prompter is open, messages go in the answer bar, never over the script
-    const prompterOpen = !document.getElementById('prompterContainer')?.classList.contains('hidden');
+    const prompterOpen = !byId('prompterContainer')?.classList.contains('hidden');
     const bar = $('barStatus');
     if (prompterOpen && bar) {
         bar.textContent = msg.replace(/\s*\([a-z_-]+\)\s*$/i, '');
         bar.title = msg;
         bar.classList.toggle('is-alert', sticky);
         bar.classList.remove('hidden');
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = sticky ? null : window.setTimeout(() => bar.classList.add('hidden'), ms);
+        cancelToast?.();
+        cancelToast = sticky ? null : later(() => bar.classList.add('hidden'), ms);
         return;
     }
     const t = $('vpToast');
@@ -59,8 +60,8 @@ export function showToast(msg: string, ms = 5000, sticky = false): void {
     t.textContent = msg;
     t.classList.toggle('is-sticky', sticky);
     t.classList.remove('hidden');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = sticky ? null : window.setTimeout(() => t.classList.add('hidden'), ms);
+    cancelToast?.();
+    cancelToast = sticky ? null : later(() => t.classList.add('hidden'), ms);
 }
 export function hideToast(): void {
     $('vpToast')?.classList.add('hidden');
@@ -92,7 +93,7 @@ export function onPositionChanged(): void {
         shownSection = si;
         applyFocusMode();
         renderBar();
-        if (state.interview.focusMode) setTimeout(scrollToCurrent, 30);
+        if (state.interview.focusMode) later(scrollToCurrent, 30);
     }
     renderTimer();
 }
@@ -116,7 +117,7 @@ export function goToSection(delta: number, absolute?: number): void {
 
 export function applyFocusMode(): void {
     const si = currentSection();
-    document.querySelectorAll<HTMLElement>('.section-block').forEach(el => {
+    allInView('.section-block').forEach(el => {
         const i = Number(el.dataset.section);
         el.classList.toggle('hidden', state.interview.focusMode && i !== si);
     });
@@ -195,9 +196,9 @@ let lastSpokenMatch = 0;
 export function noteSpokenMatch(): void { lastSpokenMatch = Date.now(); }
 function offScript(): boolean { return Date.now() - lastSpokenMatch > OFF_SCRIPT_MS; }
 
-function tick() {
+export function tick(): void {
     const now = Date.now();
-    const timer = document.getElementById('answerTimer');
+    const timer = byId('answerTimer');
     if (timer) timer.classList.toggle('is-paused', state.isListening && offScript());
     if (lastTick && state.isListening && state.sections.length) {
         const si = currentSection();
@@ -344,50 +345,84 @@ export function initInterview(onSettingsChanged: () => void): void {
         showToast('Applies the next time you start the prompter', 2500);
     });
 
-    // Keyboard: space = mic, ←/→ or PageUp/PageDown = answers
-    document.addEventListener('keydown', e => {
+    updateSetupSummary();
+    setInterval(tick, 250);
+    initStripMode(onSettingsChanged);
+    attachView(window);
+}
+
+/** Keys, resizing and "mouse moved" for a window showing the prompter: the app's own, and the floating one. */
+export function attachView(win: Window): void {
+    // Keyboard: space = mic, ←/→ or PageUp/PageDown = answers, F = keep on top
+    win.document.addEventListener('keydown', e => {
         const prompterOpen = !$('prompterContainer').classList.contains('hidden');
         const tag = (e.target as HTMLElement)?.tagName;
         if (!prompterOpen || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if ((e.key === ' ' || e.code === 'Space') && tag !== 'BUTTON') { e.preventDefault(); $('micButton').click(); }
         else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goToSection(+1); }
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToSection(-1); }
+        else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); $('floatBtn').click(); }
         else if (e.key === 'Escape') closeList();
     });
 
-    updateSetupSummary();
-    setInterval(tick, 250);
-    initStripMode(onSettingsChanged);
+    let cancelResize: (() => void) | null = null;
+    win.addEventListener('resize', () => {
+        if (win !== viewWin()) return;
+        applyStrip();
+        // Re-place the current line after any resize (maximise, restore, drag)
+        cancelResize?.();
+        cancelResize = later(scrollToCurrent, 150);
+    });
+
+    // In strip mode the controls appear when the mouse moves, then fade
+    let cancelHide: (() => void) | null = null;
+    const body = win.document.body;
+    const wake = () => {
+        if (!isStripMode()) return;
+        body.classList.add('strip-awake');
+        cancelHide?.();
+        cancelHide = later(() => body.classList.remove('strip-awake'), 2500);
+    };
+    win.document.addEventListener('mousemove', wake);
+    win.document.addEventListener('touchstart', wake);
+}
+
+/** Re-measure everything after the prompter has moved to another window. */
+export function refreshLayout(): void {
+    applyStrip();
+    applyFontSize();
+    window.dispatchEvent(new Event('vp-strip-change'));
+    later(scrollToCurrent, 50);
 }
 
 // ── Strip mode: a short, wide window pinned under the webcam ──────────────
 function stripActive(): boolean {
     const m = state.interview.stripMode;
     if (m !== 'auto') return m === 'on';
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = viewWin().innerWidth, h = viewWin().innerHeight;
     // Short window, or a wide-and-short one (like a strip under the webcam)
     return h < 420 || (h <= 640 && w >= h * 1.2);
 }
 /** Text size for the prompter: strip mode has its own. */
 export function applyFontSize(): void {
     const size = isStripMode() ? state.interview.stripFontSize : state.config.fontSize;
-    const el = document.getElementById('scriptContent');
+    const el = byId('scriptContent');
     if (el) el.style.fontSize = `${size}px`;
-    const input = document.getElementById('fontSizeInput') as HTMLInputElement | null;
-    const label = document.getElementById('fontSizeVal');
+    const input = byId('fontSizeInput') as HTMLInputElement | null;
+    const label = byId('fontSizeVal');
     if (input) input.value = String(size);
     if (label) label.textContent = `${size}px${isStripMode() ? ' (strip)' : ''}`;
 }
 export function isStripMode(): boolean {
-    return document.body.classList.contains('strip-mode');
+    return viewDoc().body.classList.contains('strip-mode');
 }
 function applyStrip() {
     const on = stripActive();
     if (on !== isStripMode()) {
-        document.body.classList.toggle('strip-mode', on);
+        viewDoc().body.classList.toggle('strip-mode', on);
         applyFontSize();
         window.dispatchEvent(new Event('vp-strip-change'));
-        setTimeout(scrollToCurrent, 50);
+        later(scrollToCurrent, 50);
     }
 }
 function initStripMode(onSettingsChanged: () => void) {
@@ -398,22 +433,5 @@ function initStripMode(onSettingsChanged: () => void) {
         applyStrip();
         onSettingsChanged();
     });
-    let resizeTimer: number | null = null;
-    window.addEventListener('resize', () => {
-        applyStrip();
-        // Re-place the current line after any resize (maximise, restore, drag)
-        if (resizeTimer) clearTimeout(resizeTimer);
-        resizeTimer = window.setTimeout(scrollToCurrent, 150);
-    });
     applyStrip();
-    // In strip mode the controls appear when the mouse moves, then fade
-    let hideTimer: number | null = null;
-    const wake = () => {
-        if (!isStripMode()) return;
-        document.body.classList.add('strip-awake');
-        if (hideTimer) clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(() => document.body.classList.remove('strip-awake'), 2500);
-    };
-    document.addEventListener('mousemove', wake);
-    document.addEventListener('touchstart', wake);
 }

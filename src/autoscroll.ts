@@ -1,9 +1,12 @@
 import { state } from './state';
 import { updateHighlight, scrollToCurrent, updateMicUI } from './render';
 import { onPositionChanged } from './interview';
+import { viewWin } from './view';
 
 class AutoScrollManager {
     private timer: number | null = null;
+    private timerWin: Window = window;
+    private frame = 0;
     private audioContext: AudioContext | null = null;
     private analyser: AnalyserNode | null = null;
     private source: MediaStreamAudioSourceNode | null = null;
@@ -29,16 +32,28 @@ class AutoScrollManager {
         }
 
         // Timer runs every 100ms
-        this.timer = window.setInterval(() => {
-            this.tick();
-        }, 100);
+        this.startTimer();
         return true;
+    }
+
+    private startTimer() {
+        this.timerWin = viewWin();
+        this.timer = this.timerWin.setInterval(() => this.tick(), 100);
+    }
+
+    /** The prompter moved to another window: run the timers there, so they aren't slowed down. */
+    public followView() {
+        if (this.timer === null) return;
+        this.timerWin.clearInterval(this.timer);
+        this.timerWin.cancelAnimationFrame(this.frame);
+        this.startTimer();
+        if (this.analyser) this.pollAudio();
     }
 
     public stop() {
         this.sessionId++;
         if (this.timer) {
-            clearInterval(this.timer);
+            this.timerWin.clearInterval(this.timer);
             this.timer = null;
         }
         this.stopAudioMonitor();
@@ -112,7 +127,7 @@ class AutoScrollManager {
             this.lastSoundTime = performance.now();
         }
 
-        requestAnimationFrame(this.pollAudio);
+        this.frame = viewWin().requestAnimationFrame(this.pollAudio);
     };
 
     private tick() {

@@ -13,6 +13,8 @@ import { enterVideoMode, exitVideoMode, toggleVideoLayout, startRecording, stopR
 import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
 import { enumerateAndPopulateDevices } from './devices';
+import { viewWin, viewDoc, byId, allInView, isFloating } from './view';
+import { initFloat, toggleFloat, closeFloat } from './float';
 
 // Example script shown to first-time users (interview edition)
 const DEMO_TEXT = "# Example interview answers\n\n## About this app (1 min)\nVoicePrompter is a teleprompter that follows your voice.\nAs you speak, the highlighted word moves with you, and the text scrolls on its own.\nThis interview edition adds a few things to the original app.\nEach heading becomes its own answer, with a timer and a target time.\nA pace bar shows whether you are ahead of or behind time.\nYou can open a notes file, and the app keeps your headings as answers.\nTracking copes with accents, near-miss words and skipped lines.\nIn a short, wide window, strip mode keeps your current line right under the webcam.\n[Based on VoicePrompter by Konstantin Suvorov, open source under GPL-3.0]\n\n## Q1 Tell me about a time you improved a process (2 min)\nIn my last role, our weekly report took the team a full day to build by hand.\nFirst, I mapped each step and found where the time was going.\nThen I automated the data pull and built one shared template.\n[Pause, then give the result]\nAs a result, the report now takes under an hour, and the team uses that time for analysis.\n\n### Lesson\nI learned to fix the process before adding more effort.\n\n## Q2 Why do you want this role (1 min)\nI enjoy turning messy information into clear decisions.\nThis role lets me do that every day, with a team that values it.\n\n## How to use this\nEach heading starting with ## is a new answer, with its own timer.\nAdd a time like (2 min) or [2:30] to a heading to set its target.\nText in square brackets is shown but not tracked.\nClick the mic, read out loud, and the text follows your voice.\nYour speech is turned into text by your browser's speech service, which may send it online.\nYour scripts are saved only in this browser.";
@@ -125,7 +127,7 @@ function renderLanguageDropdowns() {
             const isOpen = !menu.classList.contains('opacity-0');
 
             // Close all
-            document.querySelectorAll('.dropdown-menu').forEach(m => {
+            allInView('.dropdown-menu').forEach(m => {
                 m.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
                 const btn = m.previousElementSibling as HTMLButtonElement;
                 if (btn) btn.querySelector('svg')?.classList.remove('rotate-180');
@@ -137,7 +139,7 @@ function renderLanguageDropdowns() {
 
                 // Smart positioning
                 const rect = menu.getBoundingClientRect();
-                if (rect.bottom > window.innerHeight) {
+                if (rect.bottom > viewWin().innerHeight) {
                     menu.style.bottom = '100%';
                     menu.style.top = 'auto';
                     menu.style.marginBottom = '0.5rem';
@@ -163,7 +165,7 @@ function renderLanguageDropdowns() {
     });
 
     window.addEventListener('click', () => {
-        document.querySelectorAll('.dropdown-menu').forEach(menu => {
+        allInView('.dropdown-menu').forEach(menu => {
             menu.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
             const btn = menu.previousElementSibling as HTMLButtonElement;
             if (btn) btn.querySelector('svg')?.classList.remove('rotate-180');
@@ -282,6 +284,7 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
 }
 
 function resetApp(): void {
+    closeFloat();
     stopListening();
     autoScrollManager.stop();
     isAutoScrollStarting = false;
@@ -363,6 +366,11 @@ function clearHistory(): void {
 // --- Event Listeners ---
 
 // Load Script Button
+byId('startFloatingBtn')!.addEventListener('click', () => {
+    els.loadScriptBtn.click();
+    if (!els.prompterContainer.classList.contains('hidden') && !isFloating()) toggleFloat();
+});
+
 els.loadScriptBtn.addEventListener('click', () => {
     (window as any).umami?.track('start-teleprompter');
     loadScript(els.inputScript.value);
@@ -544,7 +552,7 @@ els.micButton.addEventListener('click', async () => {
             import('./render').then(({ updateMicUI }) => updateMicUI(false));
         }
         // Restore dock opacity
-        const dock = document.getElementById('mainControlsDock');
+        const dock = byId('mainControlsDock');
         if (dock) dock.style.opacity = '';
     } else {
         if (state.config.scrollingMode === 'voice') {
@@ -565,7 +573,7 @@ els.micButton.addEventListener('click', async () => {
             updateMicUI(true);
         }
         // Fade dock while listening
-        const dock = document.getElementById('mainControlsDock');
+        const dock = byId('mainControlsDock');
         if (dock) dock.style.opacity = (state.config.dockOpacity / 100).toString();
     }
 });
@@ -721,7 +729,7 @@ els.dockOpacityInput.addEventListener('input', (e) => {
     els.dockOpacityVal.textContent = `${val}%`;
     // Apply live preview if the dock is currently faded (mic listening or recording)
     if (state.isListening || state.isRecording) {
-        const dock = document.getElementById('mainControlsDock');
+        const dock = byId('mainControlsDock');
         if (dock) dock.style.opacity = (val / 100).toString();
     }
 });
@@ -1264,6 +1272,7 @@ function boot(): void {
     initializeUI();
     applySavedConfig();
     initInterview(saveInterviewSettings);
+    initFloat();
     // Save display settings whenever something in the settings panel changes
     const saveSoon = () => setTimeout(saveInterviewSettings, 0);
     els.settingsPanel.addEventListener('change', saveSoon);
@@ -1308,16 +1317,17 @@ window.addEventListener('pageshow', () => {
 // win). A guard flag ensures listeners/observers are only wired once.
 var dockPinned = false; // var: boot() can run before this line is reached
 function pinDockToVisualViewport(): void {
-    const dock = document.getElementById('mainControlsDock');
-    const vv = window.visualViewport;
-    if (!dock || !vv) return;
+    const dock = byId('mainControlsDock');
+    const mainVv = window.visualViewport;
+    if (!dock || !mainVv) return;
     const update = () => {
+        const vv = viewWin().visualViewport ?? mainVv;
         // Manual rotation (the Screen Rotation toggle) puts a `transform` on
         // <body>, which makes `position: fixed` resolve against the rotated
         // body instead of the viewport. Our viewport-based `top` would then
         // shove the dock off-screen (buttons invisible AND untappable). Fall
         // back to the CSS `bottom-8`, which lays out correctly under rotation.
-        if (document.body.classList.contains('screen-rotated')) {
+        if (viewDoc().body.classList.contains('screen-rotated')) {
             dock.style.top = '';
             dock.style.bottom = '';
             return;
@@ -1328,7 +1338,7 @@ function pinDockToVisualViewport(): void {
         // re-runs this once the prompter becomes visible.
         if (dock.offsetHeight === 0) return;
         const visualBottomInLayout = vv.offsetTop + vv.height;
-        const margin = document.body.classList.contains('strip-mode') ? 2 : 32; // 32 matches original `bottom-8`
+        const margin = viewDoc().body.classList.contains('strip-mode') ? 2 : 32; // 32 matches original `bottom-8`
         dock.style.bottom = 'auto';
         dock.style.top = `${visualBottomInLayout - dock.offsetHeight - margin}px`;
     };
@@ -1338,9 +1348,9 @@ function pinDockToVisualViewport(): void {
         return;
     }
     dockPinned = true;
-    vv.addEventListener('resize', update);
-    window.addEventListener('vp-strip-change', () => requestAnimationFrame(update));
-    vv.addEventListener('scroll', update);
+    mainVv.addEventListener('resize', update);
+    window.addEventListener('vp-strip-change', () => viewWin().requestAnimationFrame(update));
+    mainVv.addEventListener('scroll', update);
     // After an orientation change iOS reports stale visualViewport dimensions
     // for a beat, so recompute on the next frame *and* after a short delay.
     window.addEventListener('orientationchange', () => {

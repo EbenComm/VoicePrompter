@@ -4,6 +4,7 @@ import { updateMicUI, updateHighlight, scrollToCurrent, advancePastSkipped, rest
 import { matchesScriptWord, wordForms, STOPWORDS, normaliseNumber } from './matcher';
 import type { ScriptWord } from './types';
 import { goToSection, onPositionChanged, showToast, hideToast, noteSpokenMatch } from './interview';
+import { later } from './view';
 
 // Track the last matched word to prevent matching the same word twice in a row
 let lastMatchedWord = '';
@@ -17,8 +18,8 @@ let lastMatchedForms: string[] = [];
 let consumedSpoken = -1;
 
 let speechBlocked = false;
-let reconnectTimer: number | null = null;
-function reconnected() { if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; hideToast(); } }
+let cancelReconnect: (() => void) | null = null;
+function reconnected() { if (cancelReconnect) { cancelReconnect(); cancelReconnect = null; hideToast(); } }
 
 // Voice command arming to prevent duplicate triggers
 let commandArmed = true;
@@ -139,7 +140,7 @@ function initNative(fromArtifact: boolean): void {
         if (e.error === 'network') {
             // Short drop-outs are normal and reconnect by themselves: say
             // nothing unless listening hasn't come back after 5 seconds
-            if (!reconnectTimer) reconnectTimer = window.setTimeout(() => {
+            if (!cancelReconnect) cancelReconnect = later(() => {
                 if (state.isListening) showToast('Reconnecting…', 0, true);
             }, 5000);
             return; // onend will try again

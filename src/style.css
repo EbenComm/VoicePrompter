@@ -429,3 +429,19 @@ input[type=range]::-moz-range-track {
 .history-list::-webkit-scrollbar { width: 8px; }
 .history-list::-webkit-scrollbar-thumb { background: #404040; border-radius: 8px; }
 .history-list::-webkit-scrollbar-track { background: transparent; }
+
+/* ── Keep on top: the prompter in its own floating window ─────────────── */
+.start-floating { font: 600 15px/1.2 'DM Sans', sans-serif; color: #FFBB00; padding: 10px 20px; border: 1px solid rgba(255,187,0,.45); border-radius: 999px; }
+.start-floating:hover { background: rgba(255,187,0,.12); }
+.start-floating.hidden { display: none; }
+.float-placeholder { position: fixed; inset: 0; z-index: 60; background: #0a0a0a; color: #d4d4d4; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; font: 16px/1.5 'DM Sans', sans-serif; }
+.float-placeholder.hidden { display: none; }
+.float-placeholder h2 { font-size: 22px; font-weight: 700; color: #fff; text-wrap: balance; }
+.float-placeholder p { max-width: 46ch; }
+.float-placeholder button { margin-top: 8px; background: #FFBB00; color: #171717; font-weight: 700; padding: 10px 22px; border-radius: 999px; }
+.float-placeholder button:hover { background: #D9A000; }
+#floatBtn[aria-pressed="true"] { color: #FFBB00; }
+body.is-floating { margin: 0; overflow: hidden; }
+.is-floating #videoModeBtn, .is-floating div:has(> label > #screenRotationToggle) { display: none !important; }
+.answer-list-panel, #settingsPanel { color-scheme: dark; }

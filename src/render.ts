@@ -4,6 +4,7 @@ import { HistoryItem } from './types';
 import { onPositionChanged, onScriptLoaded, applyFocusMode } from './interview';
 import { scriptDisplayName } from './script-parser';
 import { deleteHistoryItem, getHistory } from './storage';
+import { viewWin, viewDoc, byId, later } from './view';
 
 export function renderScript(): void {
     els.scriptContent.innerHTML = '';
@@ -62,7 +63,7 @@ export function renderScript(): void {
     endNote.className = 'focus-end-note hidden';
     endNote.innerHTML = 'End of this answer. Say <b>“next question”</b>, press <b>→</b> or <button id="focusNextBtnInline" type="button">go to the next answer</button>';
     els.scriptContent.appendChild(endNote);
-    endNote.querySelector('button')!.addEventListener('click', () => document.getElementById('focusNextBtn')?.click());
+    endNote.querySelector('button')!.addEventListener('click', () => byId('focusNextBtn')?.click());
 
     // Apply current visibility setting
     if (state.config.showStopIcon) {
@@ -87,7 +88,7 @@ export function renderScript(): void {
     onScriptLoaded();
     applyFocusMode();
     
-    setTimeout(() => {
+    later(() => {
         scrollToCurrent();
     }, 50);
 }
@@ -131,7 +132,7 @@ export function scrollToCurrent(): void {
             let targetPosition = currentWordObj.element.offsetTop - (containerHeight * positionRatio);
             // Full-size window, at the first word of an answer: keep the
             // answer's heading (the question) in view above it
-            const isStrip = document.body.classList.contains('strip-mode');
+            const isStrip = viewDoc().body.classList.contains('strip-mode');
             const block = currentWordObj.element.parentElement;
             if (!isStrip && block?.classList.contains('section-block')) {
                 const si = currentWordObj.section ?? 0;
@@ -142,11 +143,11 @@ export function scrollToCurrent(): void {
                 }
             }
             // Never put the current line under the answer bar or its fade
-            const barEl = document.getElementById('answerBar');
+            const barEl = byId('answerBar');
             if (barEl) targetPosition = Math.min(targetPosition, currentWordObj.element.offsetTop - (barEl.offsetHeight + 26));
             // Strip mode: keep the current line right under the answer bar (nearest the webcam)
-            if (document.body.classList.contains('strip-mode')) {
-                const bar = document.getElementById('answerBar');
+            if (viewDoc().body.classList.contains('strip-mode')) {
+                const bar = byId('answerBar');
                 targetPosition = currentWordObj.element.offsetTop - ((bar?.offsetHeight ?? 40) + 16); // clear of the fade under the bar
             }
 
@@ -165,7 +166,9 @@ export function scrollToCurrent(): void {
 function smoothScrollTo(element: HTMLElement, target: number, duration: number): void {
     const start = element.scrollTop;
     const change = target - start;
-    const startTime = performance.now();
+    // Each window has its own clock and its own animation frames
+    const win = viewWin();
+    const startTime = win.performance.now();
 
     function animateScroll(currentTime: number) {
         const timeElapsed = currentTime - startTime;
@@ -179,11 +182,11 @@ function smoothScrollTo(element: HTMLElement, target: number, duration: number):
         element.scrollTop = start + change * ease;
 
         if (timeElapsed < duration) {
-            requestAnimationFrame(animateScroll);
+            win.requestAnimationFrame(animateScroll);
         }
     }
 
-    requestAnimationFrame(animateScroll);
+    win.requestAnimationFrame(animateScroll);
 }
 
 export function advancePastSkipped(): void {
@@ -271,9 +274,11 @@ export function navigateParagraphs(direction: 'back' | 'forward', paragraphCount
 }
 
 export function applySettings(): void {
-    els.appBody.style.backgroundColor = state.config.bgColor;
-    els.appBody.style.color = state.config.textColor;
-    els.appBody.style.setProperty('--base-color', state.config.textColor);
+    for (const body of new Set([els.appBody, viewDoc().body])) {
+        body.style.backgroundColor = state.config.bgColor;
+        body.style.color = state.config.textColor;
+        body.style.setProperty('--base-color', state.config.textColor);
+    }
 
     // Apply background to prompter container for theme support
     els.prompterContainer.style.backgroundColor = state.config.bgColor;
