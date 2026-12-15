@@ -246,7 +246,7 @@ const REPLY = () => `You help a presenter or trainer answer a question from thei
 FIRST CHECK: if the question or notes show this is a job interview, a recruitment or admissions assessment, an exam, or a test of the presenter's own ability, reply with exactly STOP. Audience questions about the topic, the project, the team or the results are not that.
 Otherwise use exactly this layout:
 Q: the question, cleaned up, on one line
-POINT: the answer in under 8 words
+POINT: the answer in under 8 words, right on its own. For a change, give both ends ("From 10 days to 3"), never only the new figure
 SAY: 2 to 4 short sentences the presenter can say aloud, first person
 FROM: one exact quote from the notes that supports it
 If the notes don't hold the answer, SAY must admit it honestly and offer to find out, and FROM must be: none. Only add something from the notes if it directly helps with that same question. Never fill the gap with unrelated facts from the notes\n\n` + base();
@@ -369,14 +369,17 @@ function review() {
 // ── Voice ────────────────────────────────────────────────────────────────
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, tick = null;
-function hear(onText, onTick, track) {
+// `wake`: if nothing is heard for this long, restart quietly, since Chrome sometimes stops without saying so
+function hear(onText, onTick, track, wake) {
   hush(); if (!SR) { $('mid').textContent = 'Voice needs Chrome or Edge. You can type instead.'; return; }
   const me = rec = {}; let kept = '', fails = 0;
   (function go() {
-    const r = me.r = new SR(), t0 = Date.now(); let fin = ''; r.lang = 'en-GB'; r.continuous = r.interimResults = true;
-    r.onresult = e => { if (rec !== me) return; fin = ''; let now = ''; for (const x of e.results) { if (x.isFinal) fin += x[0].transcript.trim() + ' '; else now += x[0].transcript; } me.now = now; onText((kept + fin + now).replace(/\s+/g, ' ').trim()); };
+    const r = me.r = new SR(), t0 = Date.now(), w = pip ?? window; let fin = '', over = false, nap = 0;
+    const again = () => { if (over) return; over = true; w.clearTimeout(nap); if (rec !== me) return; kept += fin + (me.now ? me.now + ' ' : ''); me.now = ''; if (fails > 3) { hush(); $('mid').textContent = 'Voice needs an internet connection. You can type instead.'; return; } (pip ?? window).setTimeout(() => { if (rec === me) go(); }, Date.now() - t0 < 1000 ? 800 : 0); };
+    const doze = () => { if (!wake) return; w.clearTimeout(nap); nap = w.setTimeout(() => { try { r.abort(); } catch { } w.setTimeout(again, 400); }, wake); }; r.lang = 'en-GB'; r.continuous = r.interimResults = true;
+    r.onresult = e => { if (rec !== me || over) return; doze(); fails = 0; fin = ''; let now = ''; for (const x of e.results) { if (x.isFinal) fin += x[0].transcript.trim() + ' '; else now += x[0].transcript; } me.now = now; onText((kept + fin + now).replace(/\s+/g, ' ').trim()); };
     r.onerror = e => { if (rec !== me || ['no-speech', 'aborted'].includes(e.error)) return; if (e.error === 'network') { fails++; return; } hush(); $('mid').textContent = e.error === 'audio-capture' ? 'No microphone found. You can type instead.' : 'The microphone is blocked for this page. Allow it in the main window, or type instead.'; };
-    r.onend = () => { if (rec !== me) return; kept += fin + (me.now ? me.now + ' ' : ''); me.now = ''; if (fails > 3) { hush(); $('mid').textContent = 'Voice needs an internet connection. You can type instead.'; return; } (pip ?? window).setTimeout(() => { if (rec === me) go(); }, Date.now() - t0 < 1000 ? 800 : 0); };
+    r.onend = again; doze();
     try { track ? r.start(track) : r.start(); } catch { if (track && track.readyState !== 'live') return; hush(); $('mid').textContent = track ? 'This Chrome can’t transcribe computer sound. Update Chrome, or type the question.' : 'The microphone didn’t start. You can type instead.'; }
   })();
   $('dot').classList.remove('hidden'); if (!onTick) $('mid').textContent = track ? 'Listening to your computer' : 'Listening to your mic'; else { onTick(); const w = pip ?? window, id = w.setInterval(onTick, 500); tick = () => w.clearInterval(id); }
@@ -385,20 +388,45 @@ function hush() { const m = rec; rec = null; tick?.(); tick = null; try { m?.r?.
 function speak(t) { quiet(); try { const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; speechSynthesis.speak(u); } catch { } }
 function quiet() { try { speechSynthesis.cancel(); } catch { } }
 
-// The highlight follows you as you say the reply
+// The highlight follows you as you say the reply.
+// It lines up the last few words heard against the reply, so a misheard
+// stretch, a skipped phrase or a restart can't leave it stuck.
 const clean = w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const near = (a, b) => { if (a === b) return true; if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 2) return false; let i = 0; while (a[i] && a[i] === b[i]) i++; return i >= Math.ceil(Math.max(a.length, b.length) * .7); };
+const NUM = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', sixty: '60', seventy: '70', eighty: '80', ninety: '90', hundred: '100' };
+const SMALL = new Set('a an the and or but of to in on at for by with is it i we my our was be as that this so he she they you me um uh its are had have from then will can not do'.split(' '));
+function edits(a, b) { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = c; } return p[b.length]; }
+function near(a, b) {
+  a = NUM[a] ?? a; b = NUM[b] ?? b; if (a === b) return true;
+  const n = Math.min(a.length, b.length); if (n < 4 || a[0] !== b[0]) return false;
+  return edits(a, b) <= (n >= 8 ? 2 : 1) || ((a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3);
+}
+// How many words of the reply have been said, given everything heard so far
+function place(want, heard, best) {
+  const h = heard.slice(-10), from = Math.max(0, best - 12), to = Math.min(want.length, best + 40);
+  let prev = new Array(to - from + 1).fill(0), top = 0, at = best;
+  h.forEach((w, i) => {
+    const row = [0];
+    for (let j = 1; j <= to - from; j++) {
+      const t = want[from + j - 1], hit = near(t, w);
+      row[j] = Math.max(0, prev[j - 1] + (hit ? (SMALL.has(t) ? 1 : 2) : -.6), prev[j] - .5, row[j - 1] - .5);
+      if (hit && i >= h.length - 3 && row[j] > top) { top = row[j]; at = from + j; } // ties go to the earlier place
+    }
+    prev = row;
+  });
+  const jump = at - best; // the further the jump, the more words must agree
+  return jump > 0 && top >= (jump === 1 ? 1 : jump <= 4 ? 2 : jump <= 10 ? 4 : 6) ? at : best;
+}
 function follow(text) {
   const d = bar.ownerDocument, spans = text.split(/\s+/).map(w => { const s = d.createElement('span'); s.textContent = w; return s; });
   $('say').replaceChildren(...spans.flatMap(s => [s, ' '])); const want = spans.map(s => clean(s.textContent)); let best = 0;
-  const paint = () => spans.forEach((s, i) => { s.className = i < best ? 'done' : i === best ? 'now' : ''; }); paint();
+  const paint = () => { spans.forEach((s, i) => { s.className = i < best ? 'done' : i === best ? 'now' : ''; }); spans[Math.min(best, spans.length - 1)].scrollIntoView({ block: 'nearest' }); }; paint();
   const took = cards[at]?.took ?? '';
+  spans.forEach((s, i) => { s.title = 'Click to move the highlight here'; s.onclick = () => { best = i; paint(); }; });
   hear(t => {
-    let pos = 0; // worked out afresh each time, so a half-heard word can't push it ahead
-    for (const w of t.split(/\s+/).map(clean).filter(Boolean)) for (let i = pos; i < Math.min(want.length, pos + (w.length > 3 ? 5 : 2)); i++) if (near(w, want[i])) { pos = i + 1; break; }
-    if (pos > best) { best = pos; paint(); spans[Math.min(best, spans.length - 1)].scrollIntoView({ block: 'nearest' }); }
+    const now = place(want, t.split(/\s+/).map(clean).filter(Boolean), best);
+    if (now > best) { best = now; paint(); }
     if (best >= want.length) { hush(); $('mid').textContent = took; }
-  });
+  }, null, null, 6000);
   $('mid').textContent = took;
 }
 
