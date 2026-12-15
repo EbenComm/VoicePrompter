@@ -117,7 +117,7 @@ const AIS = {
   gemini: {
     name: 'Gemini', hint: 'AIza…', link: 'https://aistudio.google.com/apikey', linkText: 'Get a key from Google AI Studio.',
     note: 'On the free tier, Google uses what you send to improve its products, so keep client and personal details out of your notes.',
-    models: { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite (lighter)', 'gemini-flash-latest': 'Latest Flash (updates itself)' },
+    models: { 'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite (fastest)', 'gemini-3.8-flash': 'Gemini 3.8 Flash (stronger)', 'gemini-flash-latest': 'Latest Flash (updates itself)' },
     request: (key, model, system, user, max) => [`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
       { 'x-goog-api-key': key },
       { system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { maxOutputTokens: max, thinkingConfig: { thinkingLevel: 'low' } } }],
@@ -152,9 +152,15 @@ async function ask(system, user, { signal, max = 2500 } = {}) {
   const p = AIS[ai], key = keys[ai];
   if (!key) throw new Error(`Add your ${p.name} key in the main window first.`);
   const [url, headers, body] = p.request(key, modelOf(ai), system, user, max);
+  // Never wait forever: give up if nothing at all comes back
+  const stop = new AbortController(); let slow = false;
+  const w = pip ?? window, timer = w.setTimeout(() => { slow = true; stop.abort(); }, 15000);
+  const late = () => new Error(`${p.name} didn’t answer within 15 seconds. Try again, pick another model or switch AI.`);
+  signal?.addEventListener('abort', () => stop.abort()); if (signal?.aborted) stop.abort();
+  try {
   let r;
-  try { r = await fetch(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); }
-  catch (e) { if (e.name === 'AbortError') throw e; throw new Error(`Couldn’t reach ${p.name}. Check your connection.`); }
+  try { r = await fetch(url, { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); }
+  catch (e) { if (slow) throw late(); if (e.name === 'AbortError') throw e; throw new Error(`Couldn’t reach ${p.name}. Check your connection.`); }
   if (!r.ok) {
     const why = await r.json().then(j => (j.error ?? j[0]?.error)?.message ?? '').catch(() => '');
     if (/api key|x-api-key|authentication/i.test(why) || r.status === 401) throw new Error(`${p.name} didn’t accept the key.`);
@@ -174,6 +180,7 @@ async function ask(system, user, { signal, max = 2500 } = {}) {
   }
   if (!out.done || out.cut || !out.text.trim()) throw new Error(`${p.name}’s reply was cut off. Try again.`);
   return out.text.trim();
+  } catch (e) { throw slow && e.name === 'AbortError' ? late() : e; } finally { w.clearTimeout(timer); }
 }
 
 // ── Main window ──────────────────────────────────────────────────────────
@@ -242,7 +249,7 @@ Q: the question, cleaned up, on one line
 POINT: the answer in under 8 words
 SAY: 2 to 4 short sentences the presenter can say aloud, first person
 FROM: one exact quote from the notes that supports it
-If the notes don't hold the answer, SAY must admit it honestly and offer to find out, adding anything relevant the notes do hold, and FROM must be: none\n\n` + base();
+If the notes don't hold the answer, SAY must admit it honestly and offer to find out, and FROM must be: none. Only add something from the notes if it directly helps with that same question. Never fill the gap with unrelated facts from the notes\n\n` + base();
 const QUESTION = () => `You play a curious, realistic member of this audience at a question and answer session. Ask ONE question, as that person would say it aloud, under 25 words. Vary them: practical, sceptical, "what if it goes wrong", numbers, what it means for me. About 1 in 4 should be something the notes don't fully answer. Reply with the question only.\n\n` + base();
 const REVIEW = () => `You coach a presenter. Compare their spoken answer with their notes. The answer is a rough speech transcript, so ignore small mishearings. Be honest, specific and brief: if it was weak, say so. Use exactly this layout, each part one or two short sentences:
 WELL: what worked
