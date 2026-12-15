@@ -34,8 +34,6 @@ export interface Elements {
     dismissWarningBtn: HTMLElement;
     ipadPwaWarning: HTMLElement;
     dismissIpadWarningBtn: HTMLElement;
-    langDetectionWarning: HTMLElement;
-    dismissLangWarningBtn: HTMLElement;
     androidVideoWarning: HTMLElement;
     dismissAndroidVideoWarningBtn: HTMLElement;
     historyList: HTMLElement;
@@ -156,8 +154,6 @@ export function initElements(): void {
         dismissWarningBtn: document.getElementById('dismissWarningBtn')!,
         ipadPwaWarning: document.getElementById('ipadPwaWarning')!,
         dismissIpadWarningBtn: document.getElementById('dismissIpadWarningBtn')!,
-        langDetectionWarning: document.getElementById('langDetectionWarning')!,
-        dismissLangWarningBtn: document.getElementById('dismissLangWarningBtn')!,
         androidVideoWarning: document.getElementById('androidVideoWarning')!,
         dismissAndroidVideoWarningBtn: document.getElementById('dismissAndroidVideoWarningBtn')!,
         historyList: document.getElementById('historyList')!,

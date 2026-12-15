@@ -224,12 +224,19 @@ initSpeech();
 renderLanguageDropdowns();
 
 // --- Toast ---
-let langWarningTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * Which language the script is in. Names and acronyms drag the score down, so
+ * a clear lead over the next language counts as certain, not only a high
+ * score. If it really can't tell, it uses English (UK) rather than a guess.
+ */
+function detectLanguage(text: string): { lang: string; sure: boolean } {
+    const results = detectAll(text.replace(/\[[^\]]*\]/g, ' '));
+    const [top, next] = results;
+    const sure = !!top && (top.accuracy >= 0.5 || (top.accuracy >= 0.15 && top.accuracy >= 3 * (next?.accuracy ?? 0)));
+    return { lang: (sure && LANG_MAP[top.lang]) || 'en-GB', sure };
+}
 function showLangDetectionWarning() {
-    const toast = els.langDetectionWarning;
-    toast.classList.remove('hidden');
-    if (langWarningTimer) clearTimeout(langWarningTimer);
-    langWarningTimer = setTimeout(() => toast.classList.add('hidden'), 6000);
+    showToast('Language unclear: using English (UK). Change it in Settings.', 6000);
 }
 
 // --- Main Logic ---
@@ -246,19 +253,14 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
 
     // Detect language and update Speech Recognition
     let targetLang = state.languageSetting;
+    let languageUnclear = false;
 
     if (targetLang === 'auto') {
-        const results = detectAll(scriptText);
-        const top = results[0];
-        const confidence = top?.accuracy ?? 0;
-        const detection = top?.lang ?? '';
-        let mappedLang = LANG_MAP[detection] || 'en-GB';
+        const { lang: mappedLang, sure } = detectLanguage(scriptText);
+        languageUnclear = !sure;
         state.detectedLanguage = mappedLang;
         targetLang = mappedLang;
         updateAutoDetectText(mappedLang);
-        if (confidence < 0.5) {
-            showLangDetectionWarning();
-        }
     } else {
         state.detectedLanguage = null;
         updateAutoDetectText(null);
@@ -281,6 +283,7 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
 
     renderScript();
     applySettings(); // Ensure settings are applied after render
+    if (languageUnclear) showLangDetectionWarning(); // once the prompter is open, so it goes in the bar, not over the script
     lockBodyScroll(); // Keep tap targets aligned in the full-screen prompter (see below)
 }
 
@@ -841,15 +844,11 @@ function handleLanguageChange(lang: string) {
     // if auto, re-detect if there is a script
     if (lang === 'auto') {
         if (els.inputScript.value.trim()) {
-            const results = detectAll(els.inputScript.value.trim());
-            const top = results[0];
-            const confidence = top?.accuracy ?? 0;
-            const detection = top?.lang ?? '';
-            const mappedLang = LANG_MAP[detection] || 'en-GB';
+            const { lang: mappedLang, sure } = detectLanguage(els.inputScript.value.trim());
             state.detectedLanguage = mappedLang;
             state.selectedLanguage = mappedLang;
             updateAutoDetectText(mappedLang);
-            if (confidence < 0.5) {
+            if (!sure) {
                 showLangDetectionWarning();
             }
         } else {
@@ -943,11 +942,6 @@ els.dismissIpadWarningBtn.addEventListener('click', () => {
 });
 
 // Dismiss Language Detection Warning
-els.dismissLangWarningBtn.addEventListener('click', () => {
-    els.langDetectionWarning.classList.add('hidden');
-    if (langWarningTimer) clearTimeout(langWarningTimer);
-});
-
 // Dismiss Android Video Warning
 els.dismissAndroidVideoWarningBtn.addEventListener('click', () => {
     els.androidVideoWarning.classList.add('hidden');
