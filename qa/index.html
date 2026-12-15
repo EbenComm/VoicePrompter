@@ -75,6 +75,8 @@ label.f { display: block; font-weight: 600; margin-top: 14px; } label.f > * { fo
 
   <section>
     <h2>Open the bar</h2>
+    <label class="f" for="from" style="margin-top:0">Listen to <select id="from" style="width:100%"><option value="computer">Computer sound: Teams, Zoom, Meet, a video</option><option value="room">The room, through my microphone</option></select></label>
+    <p id="fromNote" class="small soft"></p>
     <button id="open" type="button" class="go">Open the floating bar</button>
     <p class="small soft">Keep this window open behind your slides. While the bar is listening, Chrome sends the sound to its speech service, and the text goes to the AI you chose. For live questions, tell your audience first. It isn't for answering job interviews, assessments or exams.</p>
     <div id="openMsg" class="msg hidden" role="alert"></div>
@@ -91,6 +93,7 @@ label.f { display: block; font-weight: 600; margin-top: 14px; } label.f > * { fo
     <select id="ai" aria-label="AI"></select>
     <button id="min" type="button" aria-label="Shrink to the small bar" class="hidden">–</button>
   </div>
+  <div id="share" class="line hidden"><span class="mid">Choose Entire screen, then turn on “Also share system audio”.</span><button id="shareGo" type="button" class="go">Share sound</button></div>
   <div id="told" class="line hidden"><span class="mid">Does everyone know an AI tool is listening?</span><button id="yes" type="button">They know</button><button id="alone" type="button">Only me here</button></div>
   <textarea id="heard" class="hidden" aria-label="What was heard. You can correct it." placeholder="Speak, or type here"></textarea>
   <div id="card" class="hidden">
@@ -260,14 +263,14 @@ function fit(kind) {
   const [w, h] = sizes[kind] ?? SIZE[kind]; ownResize = Date.now();
   try { pip.resizeTo(w + pip.outerWidth - pip.innerWidth, h + pip.outerHeight - pip.innerHeight); } catch { /* Chrome only allows this just after a click */ }
 }
-const kindOf = m => m === 'wait' ? 'wait' : ['hear', 'answer', 'told'].includes(m) ? 'hear' : 'card';
+const kindOf = m => m === 'wait' ? 'wait' : ['hear', 'answer', 'told', 'share'].includes(m) ? 'hear' : 'card';
 // One bar, and this decides what it shows
 function set(m, text = '') {
   const before = kindOf(mode); mode = m;
   const on = (id, yes) => $(id).classList.toggle('hidden', !yes);
   on('listen', ['wait', 'reply', 'review', 'asked'].includes(m)); on('practise', ['wait', 'reply'].includes(m));
-  on('min', m !== 'wait'); on('told', m === 'told'); on('heard', m === 'hear' || m === 'answer');
-  on('card', kindOf(m) === 'card'); on('ai', m !== 'hear' && m !== 'answer' && m !== 'told');
+  on('min', m !== 'wait'); on('told', m === 'told'); on('share', m === 'share'); on('heard', m === 'hear' || m === 'answer');
+  on('card', kindOf(m) === 'card'); on('ai', m !== 'hear' && m !== 'answer' && m !== 'told' && m !== 'share');
   $('mid').textContent = text || (m === 'wait' ? topic().name || 'Untitled topic' : '');
   const acts = { hear: [['Reply', reply, 1], ['Cancel', rest]], answer: [['Done', review, 1], ['Cancel', rest]],
     asked: [['Answer', answer, 1], ['Hear it again', () => speak(question)], ['Skip', practise]],
@@ -292,7 +295,24 @@ async function work(label, again, job) {
 function listen() {
   busy?.abort(); quiet(); hush(); $('heard').value = '';
   if (!told) { set('told'); return; }
-  set('hear'); hear(t => { $('heard').value = t; $('heard').scrollTop = 1e6; });
+  const track = from === 'computer' ? sound?.getAudioTracks()[0] : null;
+  if (from === 'computer' && track?.readyState !== 'live') { set('share'); return; }
+  set('hear'); hear(t => { $('heard').value = t; $('heard').scrollTop = 1e6; }, null, track);
+}
+
+// Computer sound. Shared once, then reused; it is only transcribed while Listen is on.
+let from = store.get('from', 'computer'), sound = null;
+function drop() { const s = sound; sound = null; s?.getTracks().forEach(t => t.stop()); }
+async function share() {
+  let s;
+  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'monitor', frameRate: 1 }, audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'include', monitorTypeSurfaces: 'include' }); }
+  catch (e) { if (bar) $('mid').textContent = e.name === 'NotAllowedError' ? 'Nothing was shared. Press Share sound to try again.' : 'Chrome couldn’t share the sound. Try again.'; return; }
+  if (!bar) { s.getTracks().forEach(t => t.stop()); return; }
+  if (!s.getAudioTracks().length) { s.getTracks().forEach(t => t.stop()); $('mid').textContent = 'No sound came with that. Turn on “Also share system audio”.'; return; }
+  s.getVideoTracks().forEach(t => { t.enabled = false; }); // the picture is never used
+  drop(); sound = s;
+  s.getTracks().forEach(t => t.addEventListener('ended', () => { if (sound !== s) return; drop(); if (bar && mode === 'hear') { hush(); $('mid').textContent = 'Sharing stopped. You can still reply to what was heard.'; } }));
+  if (mode === 'share') listen();
 }
 function reply(how) {
   const c = cards[at], again = how === 'more' || how === 'short';
@@ -342,7 +362,7 @@ function review() {
 // ── Voice ────────────────────────────────────────────────────────────────
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, tick = null;
-function hear(onText, onTick) {
+function hear(onText, onTick, track) {
   hush(); if (!SR) { $('mid').textContent = 'Voice needs Chrome or Edge. You can type instead.'; return; }
   const me = rec = {}; let kept = '', fails = 0;
   (function go() {
@@ -350,9 +370,9 @@ function hear(onText, onTick) {
     r.onresult = e => { if (rec !== me) return; fin = ''; let now = ''; for (const x of e.results) { if (x.isFinal) fin += x[0].transcript.trim() + ' '; else now += x[0].transcript; } me.now = now; onText((kept + fin + now).replace(/\s+/g, ' ').trim()); };
     r.onerror = e => { if (rec !== me || ['no-speech', 'aborted'].includes(e.error)) return; if (e.error === 'network') { fails++; return; } hush(); $('mid').textContent = e.error === 'audio-capture' ? 'No microphone found. You can type instead.' : 'The microphone is blocked for this page. Allow it in the main window, or type instead.'; };
     r.onend = () => { if (rec !== me) return; kept += fin + (me.now ? me.now + ' ' : ''); me.now = ''; if (fails > 3) { hush(); $('mid').textContent = 'Voice needs an internet connection. You can type instead.'; return; } (pip ?? window).setTimeout(() => { if (rec === me) go(); }, Date.now() - t0 < 1000 ? 800 : 0); };
-    try { r.start(); } catch { hush(); }
+    try { track ? r.start(track) : r.start(); } catch { if (track && track.readyState !== 'live') return; hush(); $('mid').textContent = track ? 'This Chrome can’t transcribe computer sound. Update Chrome, or type the question.' : 'The microphone didn’t start. You can type instead.'; }
   })();
-  $('dot').classList.remove('hidden'); if (!onTick) $('mid').textContent = 'Listening'; else { onTick(); const w = pip ?? window, id = w.setInterval(onTick, 500); tick = () => w.clearInterval(id); }
+  $('dot').classList.remove('hidden'); if (!onTick) $('mid').textContent = track ? 'Listening to your computer' : 'Listening to your mic'; else { onTick(); const w = pip ?? window, id = w.setInterval(onTick, 500); tick = () => w.clearInterval(id); }
 }
 function hush() { const m = rec; rec = null; tick?.(); tick = null; try { m?.r?.abort(); } catch { } bar && $('dot').classList.add('hidden'); }
 function speak(t) { quiet(); try { const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; speechSynthesis.speak(u); } catch { } }
@@ -379,12 +399,13 @@ function follow(text) {
 function build() {
   bar = document.getElementById('barT').content.firstElementChild.cloneNode(true);
   $('listen').onclick = listen; $('practise').onclick = practise; $('min').onclick = rest; $('ai').onchange = e => setAI(e.target.value);
+  $('shareGo').onclick = share;
   $('yes').onclick = $('alone').onclick = () => { told = true; listen(); };
   $('heard').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); mode === 'answer' ? review() : reply(); } };
   $('heard').oninput = () => { hush(); if (mode === 'hear') $('mid').textContent = 'Typing'; }; // your correction wins over the mic
   showAI();
 }
-function close() { if (!bar) return; busy?.abort(); busy = null; hush(); quiet(); const w = pip; pip = null; bar.remove(); bar = null; mode = 'wait'; told = false; cards = []; at = -1; document.getElementById('dock').classList.add('hidden'); document.getElementById('open').textContent = 'Open the floating bar'; w?.close(); }
+function close() { if (!bar) return; busy?.abort(); busy = null; hush(); quiet(); drop(); const w = pip; pip = null; bar.remove(); bar = null; mode = 'wait'; told = false; cards = []; at = -1; document.getElementById('dock').classList.add('hidden'); document.getElementById('open').textContent = 'Open the floating bar'; w?.close(); }
 function onKey(e) {
   if (!bar || /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName ?? '')) { if (e.key === 'Escape' && bar && e.target.id === 'heard') rest(); return; }
   if (e.key === 'Escape') rest();
@@ -411,7 +432,9 @@ document.getElementById('open').onclick = async e => {
   e.target.textContent = 'Close the bar'; set('wait');
 };
 document.addEventListener('keydown', e => { if (bar && !pip) onKey(e); });
-showTopic(); showAI();
+const fromNote = () => { document.getElementById('from').value = from; document.getElementById('fromNote').textContent = from === 'computer' ? 'Chrome asks you to share your screen the first time you press Listen, because that’s how it passes on the sound. The picture is never read or saved. Your mic is only used for your own voice: practice answers, and the highlight that follows you.' : 'Your mic picks up questions from people in the room, as well as your own voice.'; };
+document.getElementById('from').onchange = e => { from = e.target.value; store.set('from', from); if (from !== 'computer') drop(); fromNote(); };
+showTopic(); showAI(); fromNote();
 }
 </script>
 </body>
