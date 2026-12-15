@@ -14,6 +14,7 @@ import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
 import { enumerateAndPopulateDevices } from './devices';
 import { viewWin, viewDoc, byId, allInView, isFloating } from './view';
+import { initScriptList, toggleScriptList } from './script-switcher';
 import { initFloat, toggleFloat, closeFloat } from './float';
 
 // Example script shown to first-time users (interview edition)
@@ -579,7 +580,7 @@ els.micButton.addEventListener('click', async () => {
 });
 
 // Reset App Button
-els.resetAppBtn.addEventListener('click', resetApp);
+els.resetAppBtn.addEventListener('click', () => (isFloating() ? toggleScriptList() : resetApp()));
 
 // Restart Script Button
 els.restartScriptBtn.addEventListener('click', restartScript);
@@ -1273,6 +1274,7 @@ function boot(): void {
     applySavedConfig();
     initInterview(saveInterviewSettings);
     initFloat();
+    initScriptList(loadScript, resetApp);
     // Save display settings whenever something in the settings panel changes
     const saveSoon = () => setTimeout(saveInterviewSettings, 0);
     els.settingsPanel.addEventListener('change', saveSoon);

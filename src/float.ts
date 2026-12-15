@@ -4,6 +4,7 @@
 import { state } from './state';
 import { setFloatWindow, isFloating, viewWin, byId } from './view';
 import { attachView, refreshLayout, showToast, hideToast, tick } from './interview';
+import { closeScriptList } from './script-switcher';
 import { isArtifactHost } from './speech';
 import { autoScrollManager } from './autoscroll';
 
@@ -111,6 +112,7 @@ export async function toggleFloat(): Promise<void> {
 function bringBack(): void {
     if (!isFloating()) return;
     const box = byId('prompterContainer')!;
+    closeScriptList();
     hideToast();
     setFloatWindow(null);
     document.body.insertBefore(box, document.getElementById('floatPlaceholder'));
@@ -134,6 +136,9 @@ function updateFloatButton() {
     b.title = label;
     b.setAttribute('aria-label', label);
     b.setAttribute('aria-pressed', String(isFloating()));
+    const back = byId('resetAppBtn')!;
+    back.title = isFloating() ? 'Recent scripts' : 'Back to Editor';
+    back.setAttribute('aria-label', back.title);
 }
 
 export function initFloat(): void {

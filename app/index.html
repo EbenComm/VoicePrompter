@@ -364,6 +364,18 @@
             <p class="answer-list-tip">Keys: Space starts or stops the mic · ← → move between answers · F keeps the strip on top. Voice: “next question”, “previous question”, “start again”.</p>
         </div>
 
+        <!-- Script list (floating strip only) -->
+        <div id="scriptListPanel" class="answer-list-panel hidden">
+            <div class="answer-list-head">
+                <h2>Recent scripts</h2>
+                <div>
+                    <button id="scriptListEditor" type="button" title="Closes the strip and goes back to the full editor">Open editor</button>
+                    <button id="scriptListClose" type="button" aria-label="Close">✕</button>
+                </div>
+            </div>
+            <div id="scriptList" class="answer-list"></div>
+        </div>
+
         <!-- Scroll Wrapper -->
         <div id="scrollWrapper" class="h-full w-full relative flex flex-col flex-grow min-h-0">
             <!-- Scroll Container -->

@@ -445,3 +445,4 @@ input[type=range]::-moz-range-track {
 body.is-floating { margin: 0; overflow: hidden; }
 .is-floating #videoModeBtn, .is-floating div:has(> label > #screenRotationToggle) { display: none !important; }
 .answer-list-panel, #settingsPanel { color-scheme: dark; }
+.script-info { flex: none; max-width: 55%; font-size: 12px; color: #a3a3a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

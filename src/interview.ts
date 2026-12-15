@@ -3,6 +3,7 @@
 import { state } from './state';
 import { updateHighlight, scrollToCurrent, advancePastSkipped } from './render';
 import { describeScript } from './script-parser';
+import { closeScriptList } from './script-switcher';
 import { viewWin, viewDoc, byId, allInView, later } from './view';
 
 const SETTINGS_KEY = 'vp_interview_settings';
@@ -237,7 +238,7 @@ function renderList(): void {
         list.appendChild(b);
     });
 }
-function openList() { renderList(); $('answerListPanel').classList.remove('hidden'); }
+function openList() { closeScriptList(); renderList(); $('answerListPanel').classList.remove('hidden'); }
 function closeList() { $('answerListPanel').classList.add('hidden'); }
 
 // ── Called by loadScript after rendering ─────────────────────────────────
@@ -362,7 +363,7 @@ export function attachView(win: Window): void {
         else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goToSection(+1); }
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToSection(-1); }
         else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); $('floatBtn').click(); }
-        else if (e.key === 'Escape') closeList();
+        else if (e.key === 'Escape') { closeList(); closeScriptList(); }
     });
 
     let cancelResize: (() => void) | null = null;
