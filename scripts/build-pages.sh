@@ -22,4 +22,5 @@ cat > dist-pages/manifest.webmanifest <<'JSON'
 }
 JSON
 sed -i 's#<link rel="icon" href="/favicon.ico" sizes="any">#<link rel="icon" href="./favicon.ico" sizes="any"><link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="\#000000">#' dist-pages/index.html
+cp -r qa dist-pages/qa
 touch dist-pages/.nojekyll
