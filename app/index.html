@@ -294,7 +294,7 @@
                 </div>
             </div>
         </main>
-        <footer class="vp-credit">Based on <a href="https://github.com/kosuvorov/VoicePrompter">VoicePrompter</a> by Konstantin Suvorov, licensed under GPL-3.0. Interview edition changes: answer splitting, timers, notes files, tolerant voice tracking.</footer>
+        <footer class="vp-credit">Based on <a href="https://github.com/kosuvorov/VoicePrompter">VoicePrompter</a> by Konstantin Suvorov, licensed under GPL-3.0. Interview edition changes: answer splitting, timers, notes files, tolerant voice tracking.<br>This site counts visits with GoatCounter, without cookies. If your link has a tester code, the code is counted too. Your scripts and voice are never sent to the counter.</footer>
     </div>
 
     <!-- Toast -->
@@ -320,7 +320,7 @@
                     <button id="answerNext" type="button" title="Next answer (→)" aria-label="Next answer">›</button>
                 </div>
                 <span id="barStatus" class="bar-status hidden" role="status" aria-live="polite"></span>
-                <button id="answerTimer" type="button" class="answer-timer" data-level="ok" title="Time on this answer / target. Click to reset.">0:00 / 3:00</button>
+                <button id="answerTimer" type="button" class="answer-timer" data-level="ok" title="Time on this answer / target. Click to reset."><span>0:00</span><span class="timer-target"> / 3:00</span></button>
             </div>
             <div class="pace-track" title="Bar: how much of the answer you've read. Line: how much of the target time has passed.">
                 <div id="paceFill" class="pace-fill"></div>
@@ -548,6 +548,11 @@
                     <input id="targetMinutesInput" type="range" min="1" max="6" step="0.5" value="3" class="w-full">
                     <p class="text-[10px] text-neutral-500 mt-1">A time in a heading, like (2 min), overrides this.</p>
                 </div>
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-sm text-neutral-300">Show timer</span>
+                    <input id="showTimerToggle" type="checkbox" checked class="vp-check">
+                </label>
+                <p class="text-[10px] text-neutral-500 -mt-2">Turn it off to give the question label the full width.</p>
                 <label class="flex items-center justify-between cursor-pointer">
                     <span class="text-sm text-neutral-300">Show one answer at a time</span>
                     <input id="focusModeToggle" type="checkbox" class="vp-check">

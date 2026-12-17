@@ -30,6 +30,7 @@ export interface InterviewSettings {
     splitLevel: 'auto' | '1' | '2' | '3';
     stripMode: 'auto' | 'on' | 'off';
     stripFontSize: number;      // text size used in strip mode
+    showTimer: boolean;         // timer and pace in the answer bar
 }
 
 export interface AppConfig {

@@ -16,6 +16,7 @@ import { enumerateAndPopulateDevices } from './devices';
 import { viewWin, viewDoc, byId, allInView, isFloating } from './view';
 import { initScriptList, toggleScriptList } from './script-switcher';
 import { initFloat, toggleFloat, closeFloat } from './float';
+import { countVisit } from './visits';
 
 // Example script shown to first-time users (interview edition)
 const DEMO_TEXT = "# Example interview answers\n\n## About this app (1 min)\nVoicePrompter is a teleprompter that follows your voice.\nAs you speak, the highlighted word moves with you, and the text scrolls on its own.\nThis interview edition adds a few things to the original app.\nEach heading becomes its own answer, with a timer and a target time.\nA pace bar shows whether you are ahead of or behind time.\nYou can open a notes file, and the app keeps your headings as answers.\nTracking copes with accents, near-miss words and skipped lines.\nIn a short, wide window, strip mode keeps your current line right under the webcam.\n[Based on VoicePrompter by Konstantin Suvorov, open source under GPL-3.0]\n\n## Q1 Tell me about a time you improved a process (2 min)\nIn my last role, our weekly report took the team a full day to build by hand.\nFirst, I mapped each step and found where the time was going.\nThen I automated the data pull and built one shared template.\n[Pause, then give the result]\nAs a result, the report now takes under an hour, and the team uses that time for analysis.\n\n### Lesson\nI learned to fix the process before adding more effort.\n\n## Q2 Why do you want this role (1 min)\nI enjoy turning messy information into clear decisions.\nThis role lets me do that every day, with a team that values it.\n\n## How to use this\nEach heading starting with ## is a new answer, with its own timer.\nAdd a time like (2 min) or [2:30] to a heading to set its target.\nText in square brackets is shown but not tracked.\nClick the mic, read out loud, and the text follows your voice.\nYour speech is turned into text by your browser's speech service, which may send it online.\nYour scripts are saved only in this browser.";
@@ -1268,6 +1269,7 @@ function boot(): void {
     applySavedConfig();
     initInterview(saveInterviewSettings);
     initFloat();
+    countVisit();
     initScriptList(loadScript, resetApp);
     // Save display settings whenever something in the settings panel changes
     const saveSoon = () => setTimeout(saveInterviewSettings, 0);

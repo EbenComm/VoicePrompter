@@ -52,6 +52,7 @@ export const state: AppState = {
         fuzzyMatching: true,
         splitLevel: 'auto',
         stripMode: 'auto',
-        stripFontSize: 28
+        stripFontSize: 28,
+        showTimer: true
     }
 };

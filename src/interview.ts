@@ -52,8 +52,9 @@ export function showToast(msg: string, ms = 5000, sticky = false): void {
         bar.title = msg;
         bar.classList.toggle('is-alert', sticky);
         bar.classList.remove('hidden');
+        fitBar();
         cancelToast?.();
-        cancelToast = sticky ? null : later(() => bar.classList.add('hidden'), ms);
+        cancelToast = sticky ? null : later(() => { bar.classList.add('hidden'); fitBar(); }, ms);
         return;
     }
     const t = $('vpToast');
@@ -67,6 +68,7 @@ export function showToast(msg: string, ms = 5000, sticky = false): void {
 export function hideToast(): void {
     $('vpToast')?.classList.add('hidden');
     $('barStatus')?.classList.add('hidden');
+    fitBar();
 }
 
 // ── Sections ─────────────────────────────────────────────────────────────
@@ -141,9 +143,23 @@ function renderBar(): void {
     if (!n) return;
     const si = currentSection();
     const s = state.sections[si];
-    $('answerTitle').textContent = multi ? `${si + 1}/${n}  ${s.title || 'Untitled'}` : (s.title || 'Your script');
+    const title = multi ? `${si + 1}/${n}  ${s.title || 'Untitled'}` : (s.title || 'Your script');
+    $('answerTitle').textContent = title;
+    // Hovering shows the whole question when the bar is too narrow for it
+    $('answerTitle').title = multi ? `${title}\nClick to show all answers` : title;
     ($('answerPrev') as HTMLButtonElement).disabled = si === 0;
     ($('answerNext') as HTMLButtonElement).disabled = si === n - 1;
+    fitBar();
+}
+
+/** The question comes first: if the strip is too narrow for it, drop the target from the timer. */
+function fitBar(): void {
+    const bar = $('answerBar');
+    const title = $('answerTitle');
+    if (!bar || !title) return;
+    bar.classList.toggle('no-timer', !state.interview.showTimer);
+    bar.classList.remove('is-tight');
+    if (isStripMode() && title.scrollWidth > title.clientWidth) bar.classList.add('is-tight');
 }
 
 function renderTimer(): void {
@@ -153,7 +169,13 @@ function renderTimer(): void {
     const used = (state.sectionTimes[si] || 0) / 1000;
     const target = s.targetSec;
     const timer = $('answerTimer');
-    timer.textContent = `${fmt(used)} / ${fmt(target)}`;
+    const usedText = fmt(used), targetText = ` / ${fmt(target)}`;
+    const [usedEl, targetEl] = [...timer.children] as HTMLElement[];
+    if (usedEl.textContent !== usedText || targetEl.textContent !== targetText) {
+        usedEl.textContent = usedText;
+        targetEl.textContent = targetText;
+        timer.title = `${usedText}${targetText} (time on this answer / target). Click to reset.`;
+    }
     const ratio = target ? used / target : 0;
     timer.dataset.level = ratio >= 1 ? 'over' : ratio >= 0.8 ? 'near' : 'ok';
 
@@ -338,6 +360,14 @@ export function initInterview(onSettingsChanged: () => void): void {
         scrollToCurrent();
         onSettingsChanged();
     });
+    const showTimer = $('showTimerToggle') as HTMLInputElement;
+    showTimer.checked = state.interview.showTimer;
+    showTimer.addEventListener('change', () => {
+        state.interview.showTimer = showTimer.checked;
+        fitBar();
+        scrollToCurrent();
+        onSettingsChanged();
+    });
     fuzzy.addEventListener('change', () => { state.interview.fuzzyMatching = fuzzy.checked; onSettingsChanged(); });
     split.addEventListener('change', () => {
         state.interview.splitLevel = split.value as any;
@@ -370,6 +400,7 @@ export function attachView(win: Window): void {
     win.addEventListener('resize', () => {
         if (win !== viewWin()) return;
         applyStrip();
+        fitBar();
         // Re-place the current line after any resize (maximise, restore, drag)
         cancelResize?.();
         cancelResize = later(scrollToCurrent, 150);
@@ -393,7 +424,7 @@ export function refreshLayout(): void {
     applyStrip();
     applyFontSize();
     window.dispatchEvent(new Event('vp-strip-change'));
-    later(scrollToCurrent, 50);
+    later(() => { fitBar(); scrollToCurrent(); }, 50);
 }
 
 // ── Strip mode: a short, wide window pinned under the webcam ──────────────
@@ -423,7 +454,7 @@ function applyStrip() {
         viewDoc().body.classList.toggle('strip-mode', on);
         applyFontSize();
         window.dispatchEvent(new Event('vp-strip-change'));
-        later(scrollToCurrent, 50);
+        later(() => { fitBar(); scrollToCurrent(); }, 50);
     }
 }
 function initStripMode(onSettingsChanged: () => void) {
