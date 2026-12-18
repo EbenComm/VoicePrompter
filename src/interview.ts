@@ -1,7 +1,7 @@
 // Interview edition: answer-by-answer navigation, per-answer timer with a
 // target length and pace marker, notes-file loading and saved settings.
 import { state } from './state';
-import { updateHighlight, scrollToCurrent, advancePastSkipped } from './render';
+import { updateHighlight, scrollToCurrent, advancePastSkipped, moveLine } from './render';
 import { describeScript } from './script-parser';
 import { closeScriptList } from './script-switcher';
 import { viewWin, viewDoc, byId, allInView, later } from './view';
@@ -384,7 +384,7 @@ export function initInterview(onSettingsChanged: () => void): void {
 
 /** Keys, resizing and "mouse moved" for a window showing the prompter: the app's own, and the floating one. */
 export function attachView(win: Window): void {
-    // Keyboard: space = mic, ←/→ or PageUp/PageDown = answers, F = keep on top
+    // Keyboard: space = mic, ←/→ or PageUp/PageDown = answers, ↑/↓ = lines, F = keep on top
     win.document.addEventListener('keydown', e => {
         const prompterOpen = !$('prompterContainer').classList.contains('hidden');
         const tag = (e.target as HTMLElement)?.tagName;
@@ -392,6 +392,7 @@ export function attachView(win: Window): void {
         if ((e.key === ' ' || e.code === 'Space') && tag !== 'BUTTON') { e.preventDefault(); $('micButton').click(); }
         else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goToSection(+1); }
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToSection(-1); }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); moveLine(e.key === 'ArrowUp' ? -1 : 1); }
         else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); $('floatBtn').click(); }
         else if (e.key === 'Escape') { closeList(); closeScriptList(); }
     });

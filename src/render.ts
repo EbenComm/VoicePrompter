@@ -50,6 +50,7 @@ export function renderScript(): void {
                 updateHighlight();
                 scrollToCurrent();
                 onPositionChanged();
+                window.dispatchEvent(new Event('vp-manual-move'));
             }
         };
 
@@ -187,6 +188,47 @@ function smoothScrollTo(element: HTMLElement, target: number, duration: number):
     }
 
     win.requestAnimationFrame(animateScroll);
+}
+
+/** ↑ / ↓: move the highlight to the start of the previous or next line on screen. */
+export function moveLine(dir: -1 | 1): void {
+    const words = state.scriptWords;
+    if (!words.length) return;
+    // Only words that are readable and shown (focus mode hides other answers)
+    const top = (i: number): number | null => {
+        const w = words[i];
+        if (!w || w.skip || !w.element || !w.element.getClientRects().length) return null;
+        return w.element.getBoundingClientRect().top;
+    };
+    let cur = Math.min(state.currentIndex, words.length - 1);
+    while (cur > 0 && top(cur) === null) cur--;
+    const here = top(cur);
+    if (here === null) return;
+    const sameLine = (t: number, line: number) => Math.abs(t - line) < 4;
+    let target = -1;
+    if (dir < 0) {
+        // Back past the current line, then on to the start of the line before it
+        let i = cur - 1, line: number | null = null;
+        for (; i >= 0; i--) {
+            const t = top(i);
+            if (t === null) continue;
+            if (line === null) { if (!sameLine(t, here)) { line = t; target = i; } }
+            else if (sameLine(t, line)) target = i;
+            else break;
+        }
+        if (target < 0) for (let j = 0; j <= cur; j++) if (top(j) !== null) { target = j; break; } // already on the first line
+    } else {
+        for (let i = cur + 1; i < words.length; i++) {
+            const t = top(i);
+            if (t !== null && !sameLine(t, here)) { target = i; break; }
+        }
+        if (target < 0) return; // already on the last line
+    }
+    state.currentIndex = target;
+    updateHighlight();
+    scrollToCurrent();
+    onPositionChanged();
+    window.dispatchEvent(new Event('vp-manual-move'));
 }
 
 export function advancePastSkipped(): void {

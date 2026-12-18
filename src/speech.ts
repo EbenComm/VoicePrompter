@@ -17,6 +17,9 @@ let lastMatchedForms: string[] = [];
 // again, or an older word like "data" can jump to a later "data".
 let consumedSpoken = -1;
 
+// A manual move (click, ↑ ↓) starts the matching afresh from the new place
+window.addEventListener('vp-manual-move', () => { lastMatchedWord = ''; lastMatchedForms = []; });
+
 let speechBlocked = false;
 let cancelReconnect: (() => void) | null = null;
 function reconnected() { if (cancelReconnect) { cancelReconnect(); cancelReconnect = null; hideToast(); } }
@@ -311,7 +314,47 @@ function moveTo(idx: number, cleanWord: string) {
     onPositionChanged();
 }
 
+// ── Following you back when you re-read ──────────────────────────────────
+// Only when the last 5 words heard match, in order, a stretch of the script
+// behind the highlight, with at least 3 of them real words (not "the",
+// "and"…). If those words also appear from just behind the highlight to a
+// little way ahead, you're reading on (or the highlight is a word or two
+// behind you), so it stays put. Checked on all of Ebby's saved scripts.
+const REREAD_WORDS = 5, REREAD_BACK = 80, REREAD_NEAR = 7, REREAD_AHEAD = 25;
+
+function followReRead(spokenWords: string[], positions: (number | null)[]): boolean {
+    const fuzzy = state.interview.fuzzyMatching;
+    const tail = spokenWords.map(cleanSpoken).filter(Boolean).slice(-REREAD_WORDS);
+    if (tail.length < REREAD_WORDS || tail.filter(w => !STOPWORDS.has(w)).length < 3) return false;
+    const words = state.scriptWords;
+    const cur = Math.min(state.currentIndex, words.length);
+    // Readable words around the highlight; `here` is where the highlight sits in this list
+    const list: number[] = [];
+    for (let i = cur - 1; i >= 0 && list.length < REREAD_BACK + REREAD_NEAR; i--) if (!words[i].skip) list.unshift(i);
+    const here = list.length;
+    for (let i = cur; i < words.length && list.length < here + REREAD_AHEAD + REREAD_WORDS; i++) if (!words[i].skip) list.push(i);
+    const runAt = (k: number) => k >= 0 && k + REREAD_WORDS <= list.length && tail.every((t, j) => matchesScriptWord(words[list[k + j]], t, fuzzy));
+    for (let k = Math.max(0, here - REREAD_NEAR); k <= here + REREAD_AHEAD; k++) if (runAt(k)) return false; // reading on
+    for (let k = here - REREAD_NEAR - 1; k >= 0; k--) {
+        if (!runAt(k)) continue;
+        const end = list[k + REREAD_WORDS - 1];
+        state.currentIndex = end + 1;
+        lastMatchedWord = words[end].clean;
+        lastMatchedForms = wordForms(words[end]);
+        for (const p of positions) if (p !== null && p > consumedSpoken) consumedSpoken = p;
+        noteSpokenMatch();
+        advancePastSkipped();
+        updateHighlight();
+        scrollToCurrent();
+        onPositionChanged();
+        showToast('↩ Following you back', 1200);
+        return true;
+    }
+    return false;
+}
+
 function matchWords(spokenWords: string[], positions: (number | null)[]) {
+    if (followReRead(spokenWords, positions)) return;
     if (state.currentIndex >= state.scriptWords.length) return;
     const spoken: string[] = [], pos: (number | null)[] = [];
     spokenWords.forEach((raw, i) => {
