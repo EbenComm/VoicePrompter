@@ -1,7 +1,7 @@
 // Interview edition: answer-by-answer navigation, per-answer timer with a
 // target length and pace marker, notes-file loading and saved settings.
 import { state } from './state';
-import { updateHighlight, scrollToCurrent, advancePastSkipped, moveLine } from './render';
+import { updateHighlight, scrollToCurrent, advancePastSkipped, moveLine, coverCutLine } from './render';
 import { describeScript } from './script-parser';
 import { closeScriptList } from './script-switcher';
 import { viewWin, viewDoc, byId, allInView, later } from './view';
@@ -88,6 +88,18 @@ function sectionFinished(si: number): boolean {
 }
 
 let shownSection = -1;
+let shownCue = '';
+
+/** The slide cue you have reached in this answer, e.g. "Slide 2 – Risks". */
+function currentCue(): string {
+    const s = state.sections[currentSection()];
+    if (!s) return '';
+    for (let i = Math.min(state.currentIndex, s.end); i >= s.start; i--) {
+        const cue = state.scriptWords[i]?.cue;
+        if (cue) return cue;
+    }
+    return '';
+}
 
 /** Called after every move through the script. */
 export function onPositionChanged(): void {
@@ -97,6 +109,8 @@ export function onPositionChanged(): void {
         applyFocusMode();
         renderBar();
         if (state.interview.focusMode) later(scrollToCurrent, 30);
+    } else if (currentCue() !== shownCue) {
+        renderBar();
     }
     renderTimer();
 }
@@ -139,14 +153,31 @@ function renderBar(): void {
     if (!bar) return;
     const n = state.sections.length;
     const multi = n > 1;
+    // Arrows are only useful when there is another answer to go to
     $('answerNav').classList.toggle('hidden', !multi);
+    $('answerNavNext').classList.toggle('hidden', !multi);
     if (!n) return;
     const si = currentSection();
     const s = state.sections[si];
     const title = multi ? `${si + 1}/${n}  ${s.title || 'Untitled'}` : (s.title || 'Your script');
-    $('answerTitle').textContent = title;
+    // The slide cue goes first, unless the title already says the same thing.
+    // It is only shown in strip mode, where the script itself hides it.
+    shownCue = currentCue();
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const cue = shownCue && !norm(s.title).includes(norm(shownCue)) ? shownCue : '';
+    const titleEl = $('answerTitle');
+    const cueEl = titleEl.ownerDocument.createElement('span');
+    cueEl.className = 'bar-cue';
+    cueEl.textContent = cue;
+    const nameEl = titleEl.ownerDocument.createElement('span');
+    nameEl.className = 'bar-name';
+    nameEl.textContent = title;
+    titleEl.replaceChildren(...(cue ? [cueEl, nameEl] : [nameEl]));
+    titleEl.classList.toggle('has-cue', !!cue);
+    titleEl.classList.toggle('is-untitled', !multi && !s.title);
     // Hovering shows the whole question when the bar is too narrow for it
-    $('answerTitle').title = multi ? `${title}\nClick to show all answers` : title;
+    const full = cue ? `${cue}\n${title}` : title;
+    titleEl.title = multi ? `${full}\nClick to show all answers` : full;
     ($('answerPrev') as HTMLButtonElement).disabled = si === 0;
     ($('answerNext') as HTMLButtonElement).disabled = si === n - 1;
     fitBar();
@@ -416,6 +447,9 @@ export function attachView(win: Window): void {
         cancelHide?.();
         cancelHide = later(() => body.classList.remove('strip-awake'), 2500);
     };
+    // Scrolling by hand: the cover for a half line no longer lines up
+    win.document.addEventListener('wheel', () => coverCutLine(), { passive: true });
+    win.document.addEventListener('touchmove', () => coverCutLine(), { passive: true });
     win.document.addEventListener('mousemove', wake);
     win.document.addEventListener('touchstart', wake);
 }
@@ -424,6 +458,7 @@ export function attachView(win: Window): void {
 export function refreshLayout(): void {
     applyStrip();
     applyFontSize();
+    applyMargin();
     window.dispatchEvent(new Event('vp-strip-change'));
     later(() => { fitBar(); scrollToCurrent(); }, 50);
 }
@@ -435,6 +470,19 @@ function stripActive(): boolean {
     const w = viewWin().innerWidth, h = viewWin().innerHeight;
     // Short window, or a wide-and-short one (like a strip under the webcam)
     return h < 420 || (h <= 640 && w >= h * 1.2);
+}
+/** Side margins for the prompter: strip mode has its own, so it can use the full width. */
+export function applyMargin(): void {
+    const val = isStripMode() ? state.interview.stripMargin : state.config.margin;
+    const el = byId('scriptContent');
+    if (el) {
+        el.style.setProperty('--vp-margin', `${val}%`);
+        el.style.paddingLeft = el.style.paddingRight = `${val}%`;
+    }
+    const input = byId('marginInput') as HTMLInputElement | null;
+    const label = byId('marginVal');
+    if (input) input.value = String(val);
+    if (label) label.textContent = `${val}%${isStripMode() ? ' (strip)' : ''}`;
 }
 /** Text size for the prompter: strip mode has its own. */
 export function applyFontSize(): void {
@@ -454,6 +502,7 @@ function applyStrip() {
     if (on !== isStripMode()) {
         viewDoc().body.classList.toggle('strip-mode', on);
         applyFontSize();
+        applyMargin();
         window.dispatchEvent(new Event('vp-strip-change'));
         later(() => { fitBar(); scrollToCurrent(); }, 50);
     }

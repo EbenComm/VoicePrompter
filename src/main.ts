@@ -8,7 +8,7 @@ import { autoScrollManager } from './autoscroll';
 import { saveToHistory, getHistory, clearAllHistory } from './storage';
 import { ScrollingMode } from './types';
 import { buildScript } from './script-parser';
-import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast, isStripMode, applyFontSize, openedFileNameFor } from './interview';
+import { initInterview, loadInterviewSettings, saveInterviewSettings, updateSetupSummary, showToast, isStripMode, applyFontSize, applyMargin, openedFileNameFor } from './interview';
 import { enterVideoMode, exitVideoMode, toggleVideoLayout, startRecording, stopRecording, flipCamera, getMediaConstraints } from './video';
 import { detectAll } from 'tinyld/light';
 import { fetchGoogleDocText } from './gdoc';
@@ -720,11 +720,11 @@ els.paragraphSpacingInput.addEventListener('input', (e) => {
 // Margin Slider
 els.marginInput.addEventListener('input', (e) => {
     const val = parseInt((e.target as HTMLInputElement).value);
-    state.config.margin = val;
-    els.marginVal.textContent = `${val}%`;
-    els.scriptContent.style.setProperty('--vp-margin', `${val}%`);
-    els.scriptContent.style.paddingLeft = `${val}%`;
-    els.scriptContent.style.paddingRight = `${val}%`;
+    // In strip mode the slider sets the strip's own margins
+    if (isStripMode()) state.interview.stripMargin = val;
+    else state.config.margin = val;
+    applyMargin();
+    scrollToCurrent();
 });
 
 // Dock Opacity Slider
@@ -1005,8 +1005,7 @@ function initializeUI(): void {
     els.paragraphSpacingVal.textContent = `${state.config.paragraphSpacing}em`;
     els.paragraphSpacingInput.value = state.config.paragraphSpacing.toString();
 
-    els.marginVal.textContent = `${state.config.margin}%`;
-    els.marginInput.value = state.config.margin.toString();
+    applyMargin();
 
     els.dockOpacityVal.textContent = `${state.config.dockOpacity}%`;
     els.dockOpacityInput.value = state.config.dockOpacity.toString();
@@ -1250,9 +1249,7 @@ function applyArtifactMode(): void {
 
 function applySavedConfig(): void {
     applyFontSize();
-    els.scriptContent.style.setProperty('--vp-margin', `${state.config.margin}%`);
-    els.scriptContent.style.paddingLeft = `${state.config.margin}%`;
-    els.scriptContent.style.paddingRight = `${state.config.margin}%`;
+    applyMargin();
     els.textColorInput.value = state.config.textColor;
     els.bgColorInput.value = state.config.bgColor;
     els.voiceCommandToggle.checked = state.config.voiceCommandsEnabled;

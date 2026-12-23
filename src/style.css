@@ -377,16 +377,18 @@ input[type=range]::-moz-range-track {
 .vp-toast.is-sticky { border-left-color: #dc2626; background: #2a1414; }
 
 /* ── Strip mode: short, wide window under the webcam ─────────────────── */
-.strip-mode .answer-bar { padding: 4px 10px 3px; box-shadow: 0 6px 8px -4px rgba(0,0,0,.95); }
+.strip-mode .answer-bar { padding: 2px 10px; box-shadow: none; }
 .strip-mode .answer-bar-row { gap: 6px; max-width: none; }
-.strip-mode .answer-nav button { width: 26px; height: 26px; font-size: 18px; }
-.strip-mode .answer-title { font-size: 13px; padding: 2px 4px; }
-.strip-mode .answer-timer { font-size: 14px; padding: 2px 8px; border-radius: 6px; }
-.strip-mode .pace-track { height: 2px; margin-top: 3px; max-width: none; }
-.strip-mode .pace-mark { top: -3px; height: 8px; }
+.strip-mode .answer-nav button { width: 24px; height: 20px; font-size: 16px; }
+.strip-mode .answer-title { font-size: 13px; line-height: 20px; padding: 0 4px; }
+.strip-mode .answer-timer { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 6px; }
+/* Time used only: the colour, the white mark on the line and hovering still give the target */
+.strip-mode .timer-target { display: none; }
+.strip-mode .pace-track { height: 2px; margin-top: 2px; max-width: none; }
+.strip-mode .pace-mark { top: -2px; height: 6px; }
 .strip-mode .pace-row { display: none; }
 .strip-mode #topSpacer { height: 58px !important; }
-.strip-mode #scriptContent { padding-bottom: 80vh !important; max-width: none; padding-left: max(16px, var(--vp-margin, 0%)) !important; padding-right: max(16px, var(--vp-margin, 0%)) !important; }
+.strip-mode #scriptContent { padding-bottom: 80vh !important; max-width: none; padding-left: max(12px, var(--vp-margin, 0%)) !important; padding-right: max(12px, var(--vp-margin, 0%)) !important; }
 .strip-mode .section-heading { font-size: 0.5em; margin: 0.4em 0 0.2em; }
 .strip-mode .focus-end-note { font-size: 14px; padding: 8px; margin-top: 1em; }
 /* Controls hidden until the mouse moves */
@@ -394,7 +396,7 @@ input[type=range]::-moz-range-track {
 .strip-mode.strip-awake #mainControlsDock { opacity: 1 !important; }
 .strip-mode.strip-awake #mainControlsDock > * { pointer-events: auto; }
 .strip-mode:not(.strip-awake) #mainControlsDock > * { pointer-events: none; }
-.strip-mode .answer-list-panel { inset: 40px 8px auto 8px; max-height: calc(100vh - 50px); }
+.strip-mode .answer-list-panel { inset: 32px 8px auto 8px; max-height: calc(100vh - 50px); }
 .strip-mode #settingsPanel { top: 36px !important; max-height: calc(100vh - 44px) !important; }
 .strip-mode .vp-toast { top: auto; bottom: 8px; font-size: 13px; padding: 6px 10px; }
 /* Normal word spacing in every size so the script reads like ordinary text */
@@ -409,7 +411,7 @@ input[type=range]::-moz-range-track {
     content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 22px;
     background: linear-gradient(#000 80%, rgba(0,0,0,0)); pointer-events: none;
 }
-.strip-mode .answer-bar::after { height: 16px; background: linear-gradient(#000 85%, rgba(0,0,0,0)); }
+.strip-mode .answer-bar::after { height: 4px; background: #000; }
 /* Recent scripts: remove one */
 .history-delete { color: #737373; font-size: 13px; padding: 6px 9px; border-radius: 6px; min-width: 32px; }
 .history-delete:hover { color: #f5f5f5; background: #404040; }
@@ -418,7 +420,7 @@ input[type=range]::-moz-range-track {
 .bar-status { flex: 0 1 auto; max-width: 45%; font-size: 13px; color: #fcd34d; background: rgba(255,187,0,.12);
   border: 1px solid rgba(255,187,0,.35); border-radius: 999px; padding: 3px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar-status.is-alert { color: #fecaca; background: rgba(220,38,38,.18); border-color: rgba(220,38,38,.5); }
-.strip-mode .bar-status { font-size: 11px; padding: 2px 8px; }
+.strip-mode .bar-status { font-size: 11px; line-height: 16px; padding: 1px 8px; }
 /* Timer held while you're not reading from the answer */
 .answer-timer.is-paused { opacity: .45; }
 .answer-timer.is-paused::after { content: ' ⏸'; font-size: .8em; }
@@ -455,3 +457,13 @@ body.is-floating { margin: 0; overflow: hidden; }
 .is-tight .answer-title { flex: 1 1 auto; }
 .is-tight .bar-status { flex: 0 1000 auto; min-width: 56px; }
 .is-tight .bar-status.is-alert { min-width: 35%; }
+
+/* ── Strip mode: slide cues in the bar, whole lines only ──────────────── */
+.bar-cue, .cue-mark { display: none; }
+.strip-mode .bar-cue { display: inline; color: #FFBB00; }
+.strip-mode .bar-cue + .bar-name { margin-left: 10px; color: #a3a3a3; font-weight: 500; }
+.strip-mode .has-cue.is-untitled .bar-name { display: none; }
+.strip-mode .in-cue { display: none !important; }
+.strip-mode .cue-mark { display: inline-block; margin-right: 0.35em; color: #FFBB00; font-size: 0.8em; font-weight: 700; }
+.line-mask { display: none; }
+.strip-mode .line-mask { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--strip-bg, #000); pointer-events: none; }

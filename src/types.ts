@@ -12,6 +12,8 @@ export interface ScriptWord {
     section?: number;       // index into state.sections
     isHeading?: boolean;    // heading line (shown, never spoken)
     headingLevel?: number;  // 1 = section title, 2 = sub-heading
+    cue?: string;           // on the first word of a slide cue: "Slide 2 – Risks" (brackets removed)
+    inCue?: boolean;        // part of a slide cue, or the line break straight after one
     isLead?: boolean;       // heading that comes before any spoken words of its answer
 }
 
@@ -30,6 +32,7 @@ export interface InterviewSettings {
     splitLevel: 'auto' | '1' | '2' | '3';
     stripMode: 'auto' | 'on' | 'off';
     stripFontSize: number;      // text size used in strip mode
+    stripMargin: number;        // side margins (%) used in strip mode
     showTimer: boolean;         // timer and pace in the answer bar
 }
 

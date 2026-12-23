@@ -85,6 +85,24 @@ export function wordParts(word: string): string[] | undefined {
     return parts.length > 1 ? parts : undefined;
 }
 
+/** Mark slide cues such as "[Slide 2 – Risks]" or "[Next slide]", so the strip can
+ *  show them in the bar. Other notes in brackets, like "[Pause]", are left alone. */
+function markSlideCues(words: ScriptWord[]): void {
+    for (let i = 0; i < words.length; i++) {
+        if (words[i].isHeading || !words[i].word.startsWith('[')) continue;
+        let end = i;
+        while (end < words.length && !words[end].isBreak && !words[end].isStop && !words[end].word.includes(']')) end++;
+        const text = words.slice(i, end + 1).map(w => w.word).join(' ');
+        const m = text.match(/^\[\s*((?:next\s+)?slides?\b[^\]]*?)\s*\][.,:;]?$/i);
+        if (!m) continue;
+        words[i].cue = m[1];
+        for (let j = i; j <= end; j++) words[j].inCue = true;
+        // A cue on its own line: hide the line break after it along with the cue
+        if (words[end + 1]?.isBreak) words[end + 1].inCue = true;
+        i = end;
+    }
+}
+
 interface BuildResult { words: ScriptWord[]; sections: ScriptSection[] }
 
 /** Build prompter words and answer sections from cleaned text. */
@@ -148,6 +166,8 @@ export function buildScript(text: string, opts: { preserveFormatting: boolean; s
         });
         pushBreak();
     });
+
+    markSlideCues(words);
 
     // Close sections, count readable words, drop empty untitled ones
     sections.forEach((s, i) => {

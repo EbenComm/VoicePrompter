@@ -6,6 +6,9 @@ import { scriptDisplayName } from './script-parser';
 import { deleteHistoryItem, getHistory } from './storage';
 import { viewWin, viewDoc, byId, later } from './view';
 
+// Strip mode: space between the bar and the line being read
+const STRIP_GAP = 5;
+
 export function renderScript(): void {
     els.scriptContent.innerHTML = '';
     // One block per answer so "one answer at a time" can hide the others
@@ -41,7 +44,22 @@ export function renderScript(): void {
         } else {
             classList += "text-future ";
         }
+        if (obj.inCue) classList += "in-cue ";
         span.className = classList;
+
+        // Strip mode shows a small marker where the slide changes, and the full
+        // cue in the bar. No marker before the first spoken word of an answer:
+        // the bar is already showing that cue.
+        if (obj.cue) {
+            const start = state.sections[obj.section ?? 0]?.start ?? 0;
+            if (state.scriptWords.slice(start, index).some(w => !w.skip)) {
+                const mark = document.createElement('span');
+                mark.className = 'cue-mark';
+                mark.textContent = `▶${obj.cue.match(/\d+/)?.[0] ?? ''}`;
+                mark.title = obj.cue;
+                blockFor(obj.section ?? 0).appendChild(mark);
+            }
+        }
 
         // TAP TO ACTIVATE Logic
         span.onclick = () => {
@@ -149,8 +167,9 @@ export function scrollToCurrent(): void {
             // Strip mode: keep the current line right under the answer bar (nearest the webcam)
             if (viewDoc().body.classList.contains('strip-mode')) {
                 const bar = byId('answerBar');
-                targetPosition = currentWordObj.element.offsetTop - ((bar?.offsetHeight ?? 40) + 16); // clear of the fade under the bar
+                targetPosition = currentWordObj.element.offsetTop - ((bar?.offsetHeight ?? 28) + STRIP_GAP);
             }
+            coverCutLine(targetPosition);
 
             if (state.config.smoothAnimations) {
                 smoothScrollTo(els.scrollContainer, targetPosition, 600);
@@ -162,6 +181,28 @@ export function scrollToCurrent(): void {
             }
         }
     }
+}
+
+/** Strip mode: hide a line that only half fits at the bottom. `top` is where the script is scrolling to. */
+export function coverCutLine(top?: number): void {
+    const mask = byId('lineMask');
+    if (!mask) return;
+    let cover = 0;
+    if (top !== undefined && viewDoc().body.classList.contains('strip-mode') && !state.isMirrored && !state.isVideoMode) {
+        const height = els.scrollContainer.clientHeight;
+        const bottom = Math.max(0, top) + height;
+        for (let i = state.currentIndex; i < state.scriptWords.length; i++) {
+            const el = state.scriptWords[i].element;
+            if (!el || !el.offsetHeight || state.scriptWords[i].isBreak) continue;
+            if (el.offsetTop >= bottom) break;
+            // Letters end a little above the bottom of their box
+            if (el.offsetTop + el.offsetHeight * 0.95 > bottom) { cover = bottom - el.offsetTop; break; }
+        }
+        // Never cover the line being read, however short the window is
+        const cur = state.scriptWords[state.currentIndex]?.element;
+        if (cur && bottom - cover < cur.offsetTop + cur.offsetHeight) cover = 0;
+    }
+    mask.style.height = `${Math.ceil(cover)}px`;
 }
 
 function smoothScrollTo(element: HTMLElement, target: number, duration: number): void {
@@ -324,6 +365,7 @@ export function applySettings(): void {
 
     // Apply background to prompter container for theme support
     els.prompterContainer.style.backgroundColor = state.config.bgColor;
+    els.prompterContainer.style.setProperty('--strip-bg', state.config.bgColor);
     if (!(state.isVideoMode && state.videoLayoutMode === 'overlay')) {
         els.scrollContainer.style.backgroundColor = state.config.bgColor;
     }

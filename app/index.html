@@ -316,7 +316,7 @@
                     <button id="answerPrev" type="button" title="Previous answer (←)" aria-label="Previous answer">‹</button>
                 </div>
                 <button id="answerTitle" type="button" class="answer-title" title="Show all answers"></button>
-                <div class="answer-nav">
+                <div id="answerNavNext" class="answer-nav">
                     <button id="answerNext" type="button" title="Next answer (→)" aria-label="Next answer">›</button>
                 </div>
                 <span id="barStatus" class="bar-status hidden" role="status" aria-live="polite"></span>
@@ -365,6 +365,9 @@
                     <!-- Script content injected here -->
                 </div>
             </div>
+
+            <!-- Strip mode: hides a line that only half fits at the bottom -->
+            <div id="lineMask" class="line-mask" aria-hidden="true"></div>
 
             <!-- Video Controls (hidden by default) -->
             <div id="videoControls"

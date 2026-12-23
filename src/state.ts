@@ -53,6 +53,7 @@ export const state: AppState = {
         splitLevel: 'auto',
         stripMode: 'auto',
         stripFontSize: 28,
+        stripMargin: 0,
         showTimer: true
     }
 };
