@@ -60,8 +60,8 @@
     <link
         href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap"
         rel="stylesheet">
-  <script type="module" crossorigin src="./assets/app-D_KPpfC0.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/app-B1XifXXX.css">
+  <script type="module" crossorigin src="./assets/app-CLaDSXBD.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/app-DFyzXR4U.css">
 </head>
 
 <body id="appBody" class="bg-black text-white font-mono selection:bg-blue-500 selection:text-white">
@@ -322,6 +322,20 @@
                     <button id="answerNext" type="button" title="Next answer (→)" aria-label="Next answer">›</button>
                 </div>
                 <span id="barStatus" class="bar-status hidden" role="status" aria-live="polite"></span>
+                <!-- Camera controls (video mode only): in the bar, so they never cover the words -->
+                <div id="videoControls" class="video-controls hidden">
+                    <button id="videoFlipCameraBtn" type="button" class="video-flip" title="Flip camera" aria-label="Flip camera"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 8V6a2 2 0 012-2h2m8 0h2a2 2 0 012 2v2m0 8v2a2 2 0 01-2 2h-2m-8 0H6a2 2 0 01-2-2v-2" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg></button>
+                    <button id="videoLayoutToggleBtn" type="button"></button>
+                    <button id="videoRecordBtn" type="button" class="video-rec" title="Start recording"><span class="rec-dot"></span>Record</button>
+                    <span id="videoRecordingIndicator" class="rec-dot recording-pulse hidden" role="img" aria-label="Recording"></span>
+                    <button id="videoStopBtn" type="button" class="video-rec hidden" title="Stop and save the recording"><span class="stop-square"></span>Stop <span id="videoRecTime">0:00</span></button>
+                </div>
                 <button id="answerTimer" type="button" class="answer-timer" data-level="ok" title="Time on this answer / target. Click to reset."><span>0:00</span><span class="timer-target"> / 3:00</span></button>
             </div>
             <div class="pace-track" title="Bar: how much of the answer you've read. Line: how much of the target time has passed.">
@@ -370,52 +384,6 @@
 
             <!-- Strip mode: hides a line that only half fits at the bottom -->
             <div id="lineMask" class="line-mask" aria-hidden="true"></div>
-
-            <!-- Video Controls (hidden by default) -->
-            <div id="videoControls"
-                class="hidden absolute bottom-6 right-6 flex justify-end items-center gap-3 z-[9000] isolate pointer-events-none">
-                <!-- Flip Camera -->
-                <button id="videoFlipCameraBtn"
-                    class="pointer-events-auto p-2.5 rounded-full bg-neutral-800/90 backdrop-blur text-neutral-300 hover:text-white hover:bg-neutral-700 transition-all"
-                    title="Flip camera">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M4 8V6a2 2 0 012-2h2m8 0h2a2 2 0 012 2v2m0 8v2a2 2 0 01-2 2h-2m-8 0H6a2 2 0 01-2-2v-2" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                </button>
-
-                <!-- Layout Toggle -->
-                <button id="videoLayoutToggleBtn"
-                    class="pointer-events-auto px-4 py-2 rounded-full bg-neutral-800/90 backdrop-blur text-neutral-300 hover:text-white hover:bg-neutral-700 transition-all text-sm font-medium"
-                    title="Switch layout">
-                    ⬜ Overlay
-                </button>
-
-                <!-- Record Button -->
-                <button id="videoRecordBtn"
-                    class="pointer-events-auto px-4 py-2 rounded-full bg-red-600/90 backdrop-blur text-white hover:bg-red-700 transition-all text-sm font-medium flex items-center gap-2"
-                    title="Start Recording">
-                    <span class="w-3 h-3 bg-white rounded-full"></span>
-                    Record
-                </button>
-
-                <!-- Stop Recording Button -->
-                <button id="videoStopBtn"
-                    class="hidden pointer-events-auto px-4 py-2 rounded-full bg-red-600/90 backdrop-blur text-white hover:bg-red-700 transition-all text-sm font-medium flex items-center gap-2 video-recording-active"
-                    title="Stop Recording">
-                    <span class="w-3 h-3 bg-white rounded-sm"></span>
-                    Stop
-                </button>
-
-                <!-- Recording Indicator -->
-                <div id="videoRecordingIndicator" class="hidden pointer-events-none flex items-center gap-2">
-                    <span class="w-2.5 h-2.5 bg-red-500 rounded-full recording-pulse"></span>
-                    <span class="text-red-400 text-xs font-medium">REC</span>
-                </div>
-            </div>
         </div>
 
         <!-- Video Container (hidden by default) -->
@@ -558,6 +526,14 @@
                     <input id="showTimerToggle" type="checkbox" checked class="vp-check">
                 </label>
                 <p class="text-[10px] text-neutral-500 -mt-2">Turn it off to give the question label the full width.</p>
+                <div>
+                    <label for="videoTintInput" class="flex justify-between text-sm mb-2">
+                        <span class="text-neutral-300">Camera dimming behind the words</span>
+                        <span id="videoTintVal" class="text-neutral-400">55%</span>
+                    </label>
+                    <input id="videoTintInput" type="range" min="0" max="90" step="5" value="55" class="w-full accent-[#FFBB00]">
+                    <p class="text-[10px] text-neutral-500 mt-1">Used in the Overlay camera view. Raise it if the words are hard to read. It isn’t in the recording.</p>
+                </div>
                 <label class="flex items-center justify-between cursor-pointer">
                     <span class="text-sm text-neutral-300">Show one answer at a time</span>
                     <input id="focusModeToggle" type="checkbox" class="vp-check">
