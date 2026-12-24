@@ -290,6 +290,7 @@ function loadScript(text: string, googleDocUrl: string | null = null): void {
 
 function resetApp(): void {
     closeFloat();
+    if (state.isVideoMode) exitVideoMode(); // turns the camera off, and saves a recording that is still running
     stopListening();
     autoScrollManager.stop();
     isAutoScrollStarting = false;

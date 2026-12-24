@@ -1,4 +1,4 @@
-export type VideoLayoutMode = 'split' | 'overlay';
+export type VideoLayoutMode = 'overlay' | 'background' | 'split';
 export type ScrollingMode = 'voice' | 'sound' | 'constant';
 
 export interface ScriptWord {
@@ -34,6 +34,9 @@ export interface InterviewSettings {
     stripFontSize: number;      // text size used in strip mode
     stripMargin: number;        // side margins (%) used in strip mode
     showTimer: boolean;         // timer and pace in the answer bar
+    videoView: VideoLayoutMode;      // last camera view used in the app window
+    videoViewStrip: VideoLayoutMode; // same, for the floating strip
+    videoTint: number;               // % of background colour between the camera and the words
 }
 
 export interface AppConfig {

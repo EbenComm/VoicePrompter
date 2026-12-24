@@ -1,12 +1,12 @@
 // Keep on top: moves the live prompter into Chrome's Document Picture-in-Picture
 // window, which stays above every other app (Teams, Zoom, full-size browsers).
 // The elements are moved, not copied, so the mic, position and timers carry on.
-import { state } from './state';
 import { setFloatWindow, isFloating, viewWin, byId } from './view';
 import { attachView, refreshLayout, showToast, hideToast, tick } from './interview';
 import { closeScriptList } from './script-switcher';
 import { isArtifactHost } from './speech';
 import { autoScrollManager } from './autoscroll';
+import { videoViewMoved } from './video';
 
 const SIZE_KEY = 'vp_float_size';
 // Asked for once per launch: Chrome only puts the window back where it was
@@ -53,7 +53,6 @@ export async function toggleFloat(): Promise<void> {
     if (isFloating()) { closeFloat(); return; }
     if (opening) return;
     if (!canFloat()) { showToast('Keeping the strip on top needs Chrome or Edge on a computer.'); return; }
-    if (state.isVideoMode) { showToast('Turn video mode off first, then keep the strip on top.'); return; }
     opening = true;
     let win: Window;
     try {
@@ -106,6 +105,7 @@ export async function toggleFloat(): Promise<void> {
     win.addEventListener('pagehide', bringBack);
     autoScrollManager.followView();
     refreshLayout();
+    videoViewMoved();
 }
 
 /** Put the prompter back in the app's window. Safe to call twice. */
@@ -120,6 +120,7 @@ function bringBack(): void {
     updateFloatButton();
     autoScrollManager.followView();
     refreshLayout();
+    videoViewMoved();
 }
 
 export function closeFloat(): void {

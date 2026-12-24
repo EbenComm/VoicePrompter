@@ -35,7 +35,7 @@ export const state: AppState = {
     },
     // Video recording state
     isVideoMode: false,
-    videoLayoutMode: 'split',
+    videoLayoutMode: 'overlay',
     facingMode: 'user',
     isRecording: false,
     mediaRecorder: null,
@@ -54,6 +54,9 @@ export const state: AppState = {
         stripMode: 'auto',
         stripFontSize: 28,
         stripMargin: 0,
-        showTimer: true
+        showTimer: true,
+        videoView: 'overlay',
+        videoViewStrip: 'background',
+        videoTint: 55
     }
 };

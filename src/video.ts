@@ -1,6 +1,9 @@
 import { state } from './state';
 import { els } from './elements';
-import { scrollToCurrent } from './render';
+import { applySettings, scrollToCurrent } from './render';
+import { byId, isFloating, later } from './view';
+import { fitBar, saveInterviewSettings, showToast } from './interview';
+import type { VideoLayoutMode } from './types';
 
 // Mirror the preview only for the front ('user') camera, like a selfie view.
 // The rear camera should show a true (non-mirrored) image.
@@ -40,7 +43,7 @@ export async function enterVideoMode(): Promise<void> {
         const stream = await navigator.mediaDevices.getUserMedia(getMediaConstraints());
         state.mediaStream = stream;
         state.isVideoMode = true;
-        state.videoLayoutMode = 'split';
+        state.videoLayoutMode = savedView();
 
         // Attach stream to video preview
         els.videoPreview.srcObject = stream;
@@ -52,12 +55,7 @@ export async function enterVideoMode(): Promise<void> {
         els.videoContainer.classList.remove('hidden');
         els.videoControls.classList.remove('hidden');
 
-        // Apply split layout by default
         applyVideoLayout();
-
-        setTimeout(() => {
-            scrollToCurrent();
-        }, 50);
 
         if (/Android/i.test(navigator.userAgent)) {
             els.androidVideoWarning.classList.remove('hidden');
@@ -66,7 +64,8 @@ export async function enterVideoMode(): Promise<void> {
         (window as any).umami?.track('video-mode-enter');
     } catch (err) {
         console.error('Failed to access camera:', err);
-        alert('Could not access your camera. Please allow camera and microphone permissions.');
+        showToast(isFloating() ? 'Camera blocked. Allow it in the main VoicePrompter window, then try again.'
+            : 'Couldn’t open your camera. Allow the camera and microphone, and check no other app is using it.', 9000);
     }
 }
 
@@ -100,7 +99,7 @@ export async function flipCamera(): Promise<void> {
         // Device may not have the requested camera — revert.
         console.error('Failed to switch camera:', err);
         state.facingMode = previous;
-        alert('Could not switch camera. This device may only have one camera.');
+        showToast('Couldn’t switch camera. This device may only have one.');
     }
 }
 
@@ -124,58 +123,93 @@ export function exitVideoMode(): void {
     els.videoControls.classList.add('hidden');
 
     // Remove layout classes
-    els.prompterContainer.classList.remove('video-mode-split', 'video-mode-overlay');
-
-    setTimeout(() => {
-        scrollToCurrent();
-    }, 50);
+    els.prompterContainer.classList.remove(...VIEW_CLASSES);
 
     state.isVideoMode = false;
     state.isRecording = false;
     state.mediaRecorder = null;
-    state.recordedChunks = [];
+    applySettings();
+    settle();
 
     // Update button states
     els.videoRecordBtn.classList.remove('hidden');
     els.videoStopBtn.classList.add('hidden');
     els.videoRecordingIndicator.classList.add('hidden');
-    const dock = document.getElementById('mainControlsDock');
+    const dock = byId('mainControlsDock');
     if (dock) { dock.style.opacity = ''; }
 
     (window as any).umami?.track('video-mode-exit');
 }
 
-export function toggleVideoLayout(): void {
-    state.videoLayoutMode = state.videoLayoutMode === 'split' ? 'overlay' : 'split';
-    applyVideoLayout();
-    
-    setTimeout(() => {
-        scrollToCurrent();
-    }, 50);
+// ── Camera views ──────────────────────────────────────────────────────────
+// Overlay: the camera fills the window with the script over it. Background: only
+// the script shows while the camera carries on. Split: one beside the other.
+// The app window and the floating strip each remember their own last choice.
+const VIEWS: VideoLayoutMode[] = ['overlay', 'background', 'split'];
+const VIEW_NAMES: Record<VideoLayoutMode, string> = { overlay: 'Overlay', background: 'Background', split: 'Split' };
+const VIEW_CLASSES = VIEWS.map(v => `video-mode-${v}`);
 
-    (window as any).umami?.track('video-layout-toggle', { layout: state.videoLayoutMode });
+function savedView(): VideoLayoutMode {
+    const v = isFloating() ? state.interview.videoViewStrip : state.interview.videoView;
+    return VIEWS.includes(v) ? v : 'overlay';
+}
+
+/** Let the new layout take effect, then put the current line back in place. */
+function settle(): void {
+    window.dispatchEvent(new Event('vp-strip-change'));
+    later(() => { fitBar(); scrollToCurrent(); }, 50);
+}
+
+export function toggleVideoLayout(): void {
+    state.videoLayoutMode = VIEWS[(VIEWS.indexOf(state.videoLayoutMode) + 1) % VIEWS.length];
+    if (isFloating()) state.interview.videoViewStrip = state.videoLayoutMode;
+    else state.interview.videoView = state.videoLayoutMode;
+    saveInterviewSettings();
+    applyVideoLayout();
 }
 
 function applyVideoLayout(): void {
-    els.prompterContainer.classList.remove('video-mode-split', 'video-mode-overlay');
+    const view = state.videoLayoutMode;
+    els.prompterContainer.classList.remove(...VIEW_CLASSES);
+    els.prompterContainer.classList.add(`video-mode-${view}`);
+    const next = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+    els.videoLayoutToggleBtn.textContent = VIEW_NAMES[view];
+    els.videoLayoutToggleBtn.title = `Camera view: ${VIEW_NAMES[view]}. Click for ${VIEW_NAMES[next]}.`;
+    applySettings();
+    settle();
+}
 
-    if (state.videoLayoutMode === 'split') {
-        els.prompterContainer.classList.add('video-mode-split');
-        els.videoLayoutToggleBtn.textContent = '⬜ Overlay';
-        els.videoLayoutToggleBtn.title = 'Switch to overlay mode';
-        els.scrollContainer.style.backgroundColor = state.config.bgColor;
-    } else {
-        els.prompterContainer.classList.add('video-mode-overlay');
-        els.videoLayoutToggleBtn.textContent = '⬜ Split';
-        els.videoLayoutToggleBtn.title = 'Switch to split mode';
-        els.scrollContainer.style.backgroundColor = '';
-    }
+/** The prompter has just moved to or from the floating strip. The recording isn't touched. */
+export function videoViewMoved(): void {
+    if (!state.isVideoMode) return;
+    state.videoLayoutMode = savedView();
+    // A video element stops when it changes window, so start its picture again
+    els.videoPreview.srcObject = null;
+    els.videoPreview.srcObject = state.mediaStream;
+    els.videoPreview.muted = true;
+    els.videoPreview.play().catch(() => { /* moved again before it started */ });
+    applyVideoLayout();
+    showRecTime(); // timers belong to the window they were started in
+}
+
+// Length of the recording so far, shown on the Stop button
+let recStarted = 0;
+let cancelRecTick: (() => void) | null = null;
+function showRecTime(): void {
+    cancelRecTick?.();
+    cancelRecTick = null;
+    if (!state.isRecording) return;
+    const sec = Math.floor((Date.now() - recStarted) / 1000);
+    const el = byId('videoRecTime');
+    if (el) el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    cancelRecTick = later(showRecTime, 500);
 }
 
 export function startRecording(): void {
     if (!state.mediaStream) return;
 
-    state.recordedChunks = [];
+    const chunks: Blob[] = [];
+    state.recordedChunks = chunks;
 
     // Prefer MP4 with H.264 (supported in Chrome 120+, Safari)
     // Fall back to WebM if MP4 is not available
@@ -206,23 +240,25 @@ export function startRecording(): void {
 
     state.mediaRecorder.ondataavailable = (event: BlobEvent) => {
         if (event.data && event.data.size > 0) {
-            state.recordedChunks.push(event.data);
+            chunks.push(event.data);
         }
     };
 
-    state.mediaRecorder.onstop = () => {
-        downloadRecording();
-    };
+    const recorder = state.mediaRecorder;
+    recorder.onstop = () => downloadRecording(chunks, recorder.mimeType);
 
     state.mediaRecorder.start(1000); // Collect data every second
     state.isRecording = true;
+    recStarted = Date.now();
+    showRecTime();
 
     // Update UI
     els.videoRecordBtn.classList.add('hidden');
     els.videoStopBtn.classList.remove('hidden');
     els.videoRecordingIndicator.classList.remove('hidden');
-    const dock = document.getElementById('mainControlsDock');
+    const dock = byId('mainControlsDock');
     if (dock) dock.style.opacity = (state.config.dockOpacity / 100).toString();
+    fitBar();
 
     (window as any).umami?.track('video-record-start');
 }
@@ -237,22 +273,22 @@ export function stopRecording(): void {
     els.videoRecordBtn.classList.remove('hidden');
     els.videoStopBtn.classList.add('hidden');
     els.videoRecordingIndicator.classList.add('hidden');
-    const dock = document.getElementById('mainControlsDock');
+    const dock = byId('mainControlsDock');
     if (dock) { dock.style.opacity = ''; }
+    fitBar();
 
     (window as any).umami?.track('video-record-stop');
 }
 
-function downloadRecording(): void {
-    if (state.recordedChunks.length === 0) return;
+function downloadRecording(chunks: Blob[], actualMime: string): void {
+    if (chunks.length === 0) return;
 
     // Determine file extension from the actual mimeType used
-    const actualMime = state.mediaRecorder?.mimeType || '';
     const isMP4 = actualMime.includes('mp4');
     const extension = isMP4 ? 'mp4' : 'webm';
     const blobType = isMP4 ? 'video/mp4' : 'video/webm';
 
-    const blob = new Blob(state.recordedChunks, { type: blobType });
+    const blob = new Blob(chunks, { type: blobType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
 
@@ -266,6 +302,6 @@ function downloadRecording(): void {
     document.body.removeChild(a);
 
     // Cleanup
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    state.recordedChunks = [];
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('Recording saved to Downloads.');
 }

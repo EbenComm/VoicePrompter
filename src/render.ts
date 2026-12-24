@@ -183,14 +183,22 @@ export function scrollToCurrent(): void {
     }
 }
 
-/** Strip mode: hide a line that only half fits at the bottom. `top` is where the script is scrolling to. */
+/** Room to leave at the bottom so the round buttons don't sit on the words (camera views that fill the window). */
+function dockRoom(height: number): number {
+    if (!state.isVideoMode || state.videoLayoutMode === 'split' || viewDoc().body.classList.contains('strip-mode')) return 0;
+    const dock = byId('mainControlsDock');
+    return dock ? Math.min(height * 0.4, dock.offsetHeight + 44) : 0;
+}
+
+/** Strip mode and camera views: hide a line that only half fits at the bottom. `top` is where the script is scrolling to. */
 export function coverCutLine(top?: number): void {
     const mask = byId('lineMask');
     if (!mask) return;
     let cover = 0;
-    if (top !== undefined && viewDoc().body.classList.contains('strip-mode') && !state.isMirrored && !state.isVideoMode) {
+    if (top !== undefined && (viewDoc().body.classList.contains('strip-mode') || state.isVideoMode) && !state.isMirrored) {
         const height = els.scrollContainer.clientHeight;
-        const bottom = Math.max(0, top) + height;
+        const reserve = dockRoom(height);
+        const bottom = Math.max(0, top) + height - reserve;
         for (let i = state.currentIndex; i < state.scriptWords.length; i++) {
             const el = state.scriptWords[i].element;
             if (!el || !el.offsetHeight || state.scriptWords[i].isBreak) continue;
@@ -201,7 +209,13 @@ export function coverCutLine(top?: number): void {
         // Never cover the line being read, however short the window is
         const cur = state.scriptWords[state.currentIndex]?.element;
         if (cur && bottom - cover < cur.offsetTop + cur.offsetHeight) cover = 0;
+        cover += reserve;
     }
+    // Over the camera there is no solid colour to cover a line with, so the words themselves are cut
+    // (and the line above the current one, which would half show under the bar)
+    const gap = viewDoc().body.classList.contains('strip-mode') ? STRIP_GAP - 1 : 29;
+    els.scrollContainer.style.setProperty('--cut', `${Math.ceil(cover) + 3}px`);
+    els.scrollContainer.style.setProperty('--bar-h', `${(byId('answerBar')?.offsetHeight ?? 0) + gap}px`);
     mask.style.height = `${Math.ceil(cover)}px`;
 }
 
@@ -366,9 +380,9 @@ export function applySettings(): void {
     // Apply background to prompter container for theme support
     els.prompterContainer.style.backgroundColor = state.config.bgColor;
     els.prompterContainer.style.setProperty('--strip-bg', state.config.bgColor);
-    if (!(state.isVideoMode && state.videoLayoutMode === 'overlay')) {
-        els.scrollContainer.style.backgroundColor = state.config.bgColor;
-    }
+    els.prompterContainer.style.setProperty('--video-tint', `${state.interview.videoTint}%`);
+    // Over the camera, the words sit on the picture instead of a solid colour
+    els.scrollContainer.style.backgroundColor = state.isVideoMode && state.videoLayoutMode === 'overlay' ? '' : state.config.bgColor;
 
     els.scriptContent.style.setProperty('--paragraph-spacing', `${state.config.paragraphSpacing}em`);
     els.scriptContent.style.lineHeight = `${state.config.lineHeight}`;

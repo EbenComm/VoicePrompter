@@ -184,13 +184,13 @@ function renderBar(): void {
 }
 
 /** The question comes first: if the strip is too narrow for it, drop the target from the timer. */
-function fitBar(): void {
+export function fitBar(): void {
     const bar = $('answerBar');
     const title = $('answerTitle');
     if (!bar || !title) return;
     bar.classList.toggle('no-timer', !state.interview.showTimer);
     bar.classList.remove('is-tight');
-    if (isStripMode() && title.scrollWidth > title.clientWidth) bar.classList.add('is-tight');
+    if ((isStripMode() || state.isVideoMode) && title.scrollWidth > title.clientWidth) bar.classList.add('is-tight');
 }
 
 function renderTimer(): void {
@@ -397,6 +397,16 @@ export function initInterview(onSettingsChanged: () => void): void {
         state.interview.showTimer = showTimer.checked;
         fitBar();
         scrollToCurrent();
+        onSettingsChanged();
+    });
+    const tint = $('videoTintInput') as HTMLInputElement;
+    const showTint = () => { $('videoTintVal').textContent = `${state.interview.videoTint}%`; };
+    tint.value = String(state.interview.videoTint);
+    showTint();
+    tint.addEventListener('input', () => {
+        state.interview.videoTint = parseInt(tint.value);
+        showTint();
+        byId('prompterContainer')?.style.setProperty('--video-tint', tint.value + '%');
         onSettingsChanged();
     });
     fuzzy.addEventListener('change', () => { state.interview.fuzzyMatching = fuzzy.checked; onSettingsChanged(); });

@@ -238,20 +238,22 @@ input[type=range]::-moz-range-track {
     border-top: 2px solid rgba(255, 255, 255, 0.1);
 }
 
-/* ── Overlay Layout: fullscreen video, script on top ── */
-.video-mode-overlay #videoContainer {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-}
-
+/* ── Overlay: the camera fills the window, with the script over all of it ── */
+.video-mode-overlay #videoContainer { position: absolute; inset: 0; z-index: 0; }
 .video-mode-overlay #scrollWrapper {
-    position: relative;
-    z-index: 1;
-    height: 50% !important;
-    background: rgba(0, 0, 0, 0.65) !important;
-    backdrop-filter: blur(2px);
+    position: relative; z-index: 1;
+    background: color-mix(in srgb, var(--strip-bg, #000) var(--video-tint, 55%), transparent);
 }
+/* The words stop below the bar and above the buttons, with nothing solid over the picture */
+.video-mode-overlay #scrollContainer {
+    -webkit-mask-image: linear-gradient(transparent var(--bar-h, 0px), #000 calc(var(--bar-h, 0px) + 3px), #000 calc(100% - var(--cut, 0px)), transparent calc(100% - var(--cut, 0px)));
+    mask-image: linear-gradient(transparent var(--bar-h, 0px), #000 calc(var(--bar-h, 0px) + 3px), #000 calc(100% - var(--cut, 0px)), transparent calc(100% - var(--cut, 0px)));
+}
+.video-mode-overlay #scriptContent { text-shadow: 0 0 4px var(--strip-bg, #000), 0 1px 3px var(--strip-bg, #000); }
+.video-mode-overlay .line-mask, .video-mode-overlay .answer-bar::after { display: none !important; }
+
+/* ── Background: the camera carries on, but only the script shows ── */
+.video-mode-background #videoContainer { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 
 /* Recording active pulse on stop button */
 .video-recording-active {
@@ -445,7 +447,7 @@ input[type=range]::-moz-range-track {
 .float-placeholder button:hover { background: #D9A000; }
 #floatBtn[aria-pressed="true"] { color: #FFBB00; }
 body.is-floating { margin: 0; overflow: hidden; }
-.is-floating #videoModeBtn, .is-floating div:has(> label > #screenRotationToggle) { display: none !important; }
+.is-floating div:has(> label > #screenRotationToggle) { display: none !important; }
 .answer-list-panel, #settingsPanel { color-scheme: dark; }
 .script-info { flex: none; max-width: 55%; font-size: 12px; color: #a3a3a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -467,3 +469,22 @@ body.is-floating { margin: 0; overflow: hidden; }
 .strip-mode .cue-mark { display: inline-block; margin-right: 0.35em; color: #FFBB00; font-size: 0.8em; font-weight: 700; }
 .line-mask { display: none; }
 .strip-mode .line-mask { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--strip-bg, #000); pointer-events: none; }
+
+/* ── Camera controls in the bar ───────────────────────────────────────── */
+.video-controls { display: flex; align-items: center; gap: 6px; flex: none; }
+.video-controls.hidden, .video-controls > .hidden { display: none; }
+.video-controls button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px;
+  background: rgba(64,64,64,.85); color: #f0f0f0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.video-controls button:hover { background: #525252; }
+.video-controls .video-flip { padding: 0 8px; }
+.video-controls .video-rec { background: #dc2626; color: #fff; }
+.video-controls .video-rec:hover { background: #b91c1c; }
+.rec-dot { width: 10px; height: 10px; border-radius: 999px; background: #fff; flex: none; }
+#videoRecordingIndicator { background: #ef4444; }
+.stop-square { width: 9px; height: 9px; border-radius: 2px; background: #fff; }
+.strip-mode .video-controls { gap: 4px; }
+.strip-mode .video-controls button { height: 20px; padding: 0 8px; font-size: 11px; gap: 4px; }
+.strip-mode .video-flip { display: none; }
+.strip-mode .rec-dot { width: 8px; height: 8px; }
+/* Camera views other than overlay: whole lines only, as in the strip */
+.video-mode-background .line-mask, .video-mode-split .line-mask { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--strip-bg, #000); pointer-events: none; }
